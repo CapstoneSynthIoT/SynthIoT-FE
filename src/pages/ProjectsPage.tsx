@@ -1,14 +1,14 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import logo from "@/assets/logo.png";
 import logoText from "@/assets/Screenshot_2026-02-11_150622-removebg-preview.png";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type ProjectStatus = "Active" | "Idle" | "Warning";
+type ProjectStatus = "Active" | "Warning";
 
 interface Project {
-    id: number;
+    id: string;
     name: string;
     description: string;
     devices: number;
@@ -21,93 +21,22 @@ interface Project {
     tags: string[];
 }
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const INITIAL_PROJECTS: Project[] = [
-    {
-        id: 1,
-        name: "Smart Factory Grid",
-        description: "Industrial sensor network monitoring production line health and equipment vitals in real-time.",
-        devices: 48,
-        dataPoints: 128400,
-        uptime: 99.2,
-        status: "Active",
-        lastActivity: "2 min ago",
-        icon: "🏭",
-        createdAt: "2025-03-12",
-        tags: ["industrial", "sensors", "monitoring"],
-    },
-    {
-        id: 2,
-        name: "Urban Weather Net",
-        description: "City-wide environmental monitoring with 50+ weather nodes tracking temperature, humidity, and air quality.",
-        devices: 53,
-        dataPoints: 94200,
-        uptime: 97.8,
-        status: "Active",
-        lastActivity: "8 min ago",
-        icon: "🌦️",
-        createdAt: "2025-04-05",
-        tags: ["environment", "weather", "urban"],
-    },
-    {
-        id: 3,
-        name: "AgriSense Fields",
-        description: "Precision agriculture soil & moisture analytics to optimize irrigation and crop yield predictions.",
-        devices: 22,
-        dataPoints: 41800,
-        uptime: 85.4,
-        status: "Warning",
-        lastActivity: "34 min ago",
-        icon: "🌾",
-        createdAt: "2025-05-20",
-        tags: ["agriculture", "soil", "irrigation"],
-    },
-    {
-        id: 4,
-        name: "Cold Chain Monitor",
-        description: "Pharmaceutical cold-storage temperature compliance across distributed warehouse locations.",
-        devices: 15,
-        dataPoints: 22300,
-        uptime: 100,
-        status: "Active",
-        lastActivity: "1 min ago",
-        icon: "❄️",
-        createdAt: "2025-06-01",
-        tags: ["pharma", "temperature", "compliance"],
-    },
-    {
-        id: 5,
-        name: "Office Energy Hub",
-        description: "Smart building energy usage optimisation with automated scheduling and anomaly detection.",
-        devices: 9,
-        dataPoints: 8700,
-        uptime: 72.1,
-        status: "Idle",
-        lastActivity: "3 hr ago",
-        icon: "⚡",
-        createdAt: "2025-06-18",
-        tags: ["energy", "building", "automation"],
-    },
-];
-
-const MOCK_USER = {
-    name: "Alex Johnson",
-    email: "alex.johnson@synthiot.com",
-    avatarInitials: "AJ",
-};
+// ─── Status Styles ────────────────────────────────────────────────────────────
 
 const STATUS_STYLES: Record<ProjectStatus, { dot: string; badge: string }> = {
     Active: { dot: "bg-emerald-400", badge: "bg-emerald-400/10 text-emerald-400 border-emerald-400/20" },
     Warning: { dot: "bg-amber-400 animate-pulse", badge: "bg-amber-400/10  text-amber-400  border-amber-400/20" },
-    Idle: { dot: "bg-slate-400", badge: "bg-slate-400/10  text-slate-400  border-slate-400/20" },
 };
 
-const PROJECT_ICONS = ["🏭", "🌦️", "🌾", "❄️", "⚡", "🏗️", "🚗", "🏥", "🌊", "🔬", "🛰️", "💡"];
+const PROJECT_ICONS = [
+    "🏭", "🌦️", "🌾", "❄️", "⚡", "🏗️", "🚗", "🏥", "🌊", "🔬", "🛰️", "💡",
+    "💾", "📊", "🌡️", "🔥", "💧", "🌬️", "🔌", "🔋", "📡", "🧭", "📱", "🏢",
+    "🚜", "✈️", "🛳️", "🏠", "🌍", "🩺"
+];
 
 // ─── AppHeader (shared across authenticated pages) ────────────────────────────
 
-function AppHeader({ user }: { user: typeof MOCK_USER }) {
+function AppHeader({ user }: { user: { name: string; email: string; avatarInitials: string } }) {
     const [menuOpen, setMenuOpen] = useState(false);
 
     return (
@@ -120,13 +49,6 @@ function AppHeader({ user }: { user: typeof MOCK_USER }) {
 
 
                 <div className="flex items-center gap-4">
-                    <button className="relative rounded-xl p-2.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                        <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                                d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                        </svg>
-                        <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary" />
-                    </button>
 
                     <div className="relative">
                         <button
@@ -155,13 +77,13 @@ function AppHeader({ user }: { user: typeof MOCK_USER }) {
                                     </Link>
                                     <Link to="/profile" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted">
                                         <svg className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
-                                        Edit Profile
+                                        Profile
                                     </Link>
                                     <div className="my-1 border-t border-border/50" />
-                                    <Link to="/signin" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-destructive transition-colors hover:bg-destructive/10">
+                                    <button onClick={() => { localStorage.removeItem("token"); localStorage.removeItem("user"); window.location.href = "/signin"; }} className="w-full flex items-center justify-start gap-2.5 rounded-lg px-3 py-2 text-sm text-destructive transition-colors hover:bg-destructive/10">
                                         <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
                                         Sign Out
-                                    </Link>
+                                    </button>
                                 </div>
                             </div>
                         )}
@@ -189,14 +111,12 @@ interface ProjectFormProps {
     initial?: Partial<Project>;
     onSave: (data: Omit<Project, "id" | "dataPoints" | "lastActivity">) => void;
     onClose: () => void;
+    isGenerating?: boolean;
 }
 
-function ProjectFormModal({ initial, onSave, onClose }: ProjectFormProps) {
+function ProjectFormModal({ initial, onSave, onClose, isGenerating = false }: ProjectFormProps) {
     const [name, setName] = useState(initial?.name ?? "");
     const [description, setDescription] = useState(initial?.description ?? "");
-    const [devices, setDevices] = useState(initial?.devices ?? 1);
-    const [uptime, setUptime] = useState(initial?.uptime ?? 100);
-    const [status, setStatus] = useState<ProjectStatus>(initial?.status ?? "Active");
     const [icon, setIcon] = useState(initial?.icon ?? "💡");
     const [tagInput, setTagInput] = useState("");
     const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
@@ -212,9 +132,9 @@ function ProjectFormModal({ initial, onSave, onClose }: ProjectFormProps) {
         onSave({
             name,
             description,
-            devices,
-            uptime,
-            status,
+            devices: 0,
+            uptime: 100,
+            status: "Active",
             icon,
             createdAt: initial?.createdAt ?? new Date().toISOString().split("T")[0],
             tags,
@@ -270,58 +190,15 @@ function ProjectFormModal({ initial, onSave, onClose }: ProjectFormProps) {
                         />
                     </div>
 
-                    {/* Description */}
+                    {/* Prompt */}
                     <div>
-                        <label className="mb-2 block text-sm font-medium text-foreground">Description</label>
+                        <label className="mb-2 block text-sm font-medium text-foreground">Prompt</label>
                         <textarea
                             rows={3}
                             value={description}
                             onChange={(e) => setDescription(e.target.value)}
-                            placeholder="What does this project monitor?"
+                            placeholder="Describe what data you want to generate (e.g., Generate a dataset of temperature and humidity for a smart greenhouse over 30 days)..."
                             className="w-full resize-none rounded-lg border border-input bg-background px-4 py-3 text-sm text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                        />
-                    </div>
-
-                    {/* Devices + Status row */}
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="mb-2 block text-sm font-medium text-foreground">Devices</label>
-                            <input
-                                type="number"
-                                min={1}
-                                value={devices}
-                                onChange={(e) => setDevices(Number(e.target.value))}
-                                className="w-full rounded-lg border border-input bg-background px-4 py-3 text-sm text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                            />
-                        </div>
-                        <div>
-                            <label className="mb-2 block text-sm font-medium text-foreground">Status</label>
-                            <select
-                                value={status}
-                                onChange={(e) => setStatus(e.target.value as ProjectStatus)}
-                                className="w-full rounded-lg border border-input bg-background px-4 py-3 text-sm text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                            >
-                                <option value="Active">Active</option>
-                                <option value="Warning">Warning</option>
-                                <option value="Idle">Idle</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    {/* Uptime */}
-                    <div>
-                        <label className="mb-2 flex items-center justify-between text-sm font-medium text-foreground">
-                            <span>Uptime</span>
-                            <span className={`font-bold ${uptime >= 95 ? "text-emerald-400" : uptime >= 80 ? "text-amber-400" : "text-red-400"}`}>{uptime}%</span>
-                        </label>
-                        <input
-                            type="range"
-                            min={0}
-                            max={100}
-                            step={0.1}
-                            value={uptime}
-                            onChange={(e) => setUptime(Number(e.target.value))}
-                            className="w-full accent-primary"
                         />
                     </div>
 
@@ -357,13 +234,13 @@ function ProjectFormModal({ initial, onSave, onClose }: ProjectFormProps) {
                         <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-border px-6 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted">
                             Cancel
                         </button>
-                        <button type="submit" className="flex-1 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary">
-                            {initial?.id ? "Save Changes" : "Create Project"}
+                        <button type="submit" disabled={isGenerating} className={`flex-1 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-all ${isGenerating ? "opacity-70 cursor-wait" : "hover:brightness-110 glow-primary"}`}>
+                            {isGenerating ? "Generating Data..." : initial?.id ? "Save Changes" : "Create Project"}
                         </button>
                     </div>
                 </form>
-            </div>
-        </div>
+            </div >
+        </div >
     );
 }
 
@@ -398,10 +275,10 @@ function DeleteModal({ project, onConfirm, onClose }: { project: Project; onConf
 
 // ─── Project Grid Card ────────────────────────────────────────────────────────
 
-function ProjectGridCard({ project, onEdit, onDelete, onOpen }: { project: Project; onEdit: () => void; onDelete: () => void; onOpen: () => void }) {
+function ProjectGridCard({ project, onEdit, onDelete }: { project: Project; onEdit: () => void; onDelete: () => void; }) {
     const s = STATUS_STYLES[project.status];
     return (
-        <div onClick={onOpen} className="card-shine group relative flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-md transition-all hover:border-primary/40 hover:shadow-primary/10 hover:shadow-xl hover:-translate-y-0.5 cursor-pointer">
+        <Link to={`/projects/${project.id}/edit`} className="card-shine group relative flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-md transition-all hover:border-primary/40 hover:shadow-primary/10 hover:shadow-xl hover:-translate-y-0.5 cursor-pointer block">
             {/* Card top accent strip */}
             <div className={`h-1 w-full ${project.uptime >= 95 ? "bg-emerald-400" : project.uptime >= 80 ? "bg-amber-400" : "bg-red-400"} opacity-60`} />
 
@@ -479,16 +356,16 @@ function ProjectGridCard({ project, onEdit, onDelete, onOpen }: { project: Proje
                     </div>
                 </div>
             </div>
-        </div>
+        </Link>
     );
 }
 
 // ─── Project List Row ─────────────────────────────────────────────────────────
 
-function ProjectListRow({ project, onEdit, onDelete, onOpen }: { project: Project; onEdit: () => void; onDelete: () => void; onOpen: () => void }) {
+function ProjectListRow({ project, onEdit, onDelete }: { project: Project; onEdit: () => void; onDelete: () => void; }) {
     const s = STATUS_STYLES[project.status];
     return (
-        <div onClick={onOpen} className="group flex items-center gap-4 rounded-2xl border border-border/60 bg-card px-5 py-4 transition-all hover:border-primary/40 hover:bg-card/80 cursor-pointer">
+        <Link to={`/projects/${project.id}/edit`} className="group flex items-center gap-4 rounded-2xl border border-border/60 bg-card px-5 py-4 transition-all hover:border-primary/40 hover:bg-card/80 cursor-pointer block">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-xl">
                 {project.icon}
             </div>
@@ -529,7 +406,7 @@ function ProjectListRow({ project, onEdit, onDelete, onOpen }: { project: Projec
                     </svg>
                 </button>
             </div>
-        </div>
+        </Link>
     );
 }
 
@@ -537,18 +414,85 @@ function ProjectListRow({ project, onEdit, onDelete, onOpen }: { project: Projec
 
 const ProjectsPage = () => {
     const navigate = useNavigate();
-    const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS);
+    const [user, setUser] = useState<{ uuid: string; name: string; email: string; avatarInitials: string } | null>(null);
+    const [projects, setProjects] = useState<Project[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     const [search, setSearch] = useState("");
     const [filterStatus, setFilterStatus] = useState<ProjectStatus | "All">("All");
     const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-    const [sortBy, setSortBy] = useState<"name" | "uptime" | "devices" | "dataPoints">("name");
+    const [sortBy, setSortBy] = useState<"name" | "uptime" | "dataPoints">("name");
     const [showForm, setShowForm] = useState(false);
     const [editProject, setEditProject] = useState<Project | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
-    const [nextId, setNextId] = useState(INITIAL_PROJECTS.length + 1);
+    const [isGenerating, setIsGenerating] = useState(false);
+
+    const fetchProjects = async (token: string, userId: string) => {
+        try {
+            const res = await fetch(`http://localhost:8000/projects/user/${userId}`, {
+                headers: { "Authorization": `Bearer ${token}` }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                const mapped: Project[] = data.map((p: any) => {
+                    let lastActiveStr = "Unknown";
+                    let computedStatus: ProjectStatus = "Active";
+                    if (p.last_active || p.created_on) {
+                        const date = new Date(p.last_active || p.created_on);
+                        const now = new Date();
+                        const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 3600 * 24));
+                        if (diffDays === 0) lastActiveStr = "Today";
+                        else if (diffDays === 1) lastActiveStr = "Yesterday";
+                        else lastActiveStr = `${diffDays} days ago`;
+
+                        if (diffDays > 15) {
+                            computedStatus = "Warning";
+                        }
+                    }
+                    return {
+                        id: p.uuid,
+                        name: p.title || "Untitled Project",
+                        description: p.prompt || "No description provided.",
+                        devices: 0,
+                        dataPoints: p.datapoints_count || 0,
+                        uptime: 100,
+                        status: computedStatus,
+                        lastActivity: lastActiveStr,
+                        icon: p.icon || "📁",
+                        createdAt: p.created_on ? new Date(p.created_on).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
+                        tags: p.tags || [],
+                    };
+                });
+                setProjects(mapped);
+            }
+        } catch (error) {
+            console.error("Failed to fetch projects:", error);
+        }
+    };
+
+    useEffect(() => {
+        const token = localStorage.getItem("token");
+        const userStr = localStorage.getItem("user");
+        if (!token || !userStr) {
+            navigate("/signin");
+            return;
+        }
+
+        try {
+            const userData = JSON.parse(userStr);
+            setUser({
+                uuid: userData.uuid,
+                name: userData.name || "Unknown User",
+                email: userData.email,
+                avatarInitials: (userData.name || "U").substring(0, 2).toUpperCase(),
+            });
+
+            fetchProjects(token, userData.uuid).finally(() => setIsLoading(false));
+        } catch (e) {
+            navigate("/signin");
+        }
+    }, [navigate]);
 
     // ── Derived stats
-    const totalDevices = projects.reduce((s, p) => s + p.devices, 0);
     const totalDataPoints = projects.reduce((s, p) => s + p.dataPoints, 0);
     const activeCount = projects.filter(p => p.status === "Active").length;
     const warningCount = projects.filter(p => p.status === "Warning").length;
@@ -566,32 +510,130 @@ const ProjectsPage = () => {
             .sort((a, b) => {
                 if (sortBy === "name") return a.name.localeCompare(b.name);
                 if (sortBy === "uptime") return b.uptime - a.uptime;
-                if (sortBy === "devices") return b.devices - a.devices;
                 if (sortBy === "dataPoints") return b.dataPoints - a.dataPoints;
                 return 0;
             });
     }, [projects, search, filterStatus, sortBy]);
 
     // ── CRUD handlers
-    const handleCreate = (data: Omit<Project, "id" | "dataPoints" | "lastActivity">) => {
-        setProjects([...projects, { ...data, id: nextId, dataPoints: data.devices * 500, lastActivity: "just now" }]);
-        setNextId(nextId + 1);
-        setShowForm(false);
+    const handleCreate = async (data: Omit<Project, "id" | "dataPoints" | "lastActivity">) => {
+        if (!user) return;
+        const token = localStorage.getItem("token");
+        setIsGenerating(true);
+        let csvLink = null;
+        let datapointsCount = 0;
+
+        try {
+            // 1. Generate Data
+            const generateRes = await fetch("http://localhost:8000/generate", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ prompt: data.description }), // data.description holds the prompt
+            });
+
+            if (!generateRes.ok) {
+                throw new Error(`Generation failed: ${generateRes.statusText}`);
+            }
+
+            const generateData = await generateRes.json();
+            csvLink = generateData.download_url;
+            datapointsCount = generateData.rows;
+
+            // 2. Create Project
+            const res = await fetch("http://localhost:8000/projects/", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    user_id: user.uuid,
+                    title: data.name,
+                    icon: data.icon,
+                    prompt: data.description,
+                    tags: data.tags,
+                    datapoints_count: datapointsCount,
+                    csv_link: csvLink
+                })
+            });
+            if (res.ok) {
+                fetchProjects(token!, user.uuid);
+                setShowForm(false);
+            } else {
+                throw new Error(`Project creation failed: ${res.statusText}`);
+            }
+        } catch (error) {
+            console.error("Create project pipeline failed", error);
+            alert("Failed to create project and generate data. Please check the console.");
+        } finally {
+            setIsGenerating(false);
+        }
     };
 
-    const handleEdit = (data: Omit<Project, "id" | "dataPoints" | "lastActivity">) => {
-        setProjects(projects.map(p => p.id === editProject!.id ? { ...p, ...data } : p));
-        setEditProject(null);
+    const handleEdit = async (data: Omit<Project, "id" | "dataPoints" | "lastActivity">) => {
+        if (!user || !editProject) return;
+        const token = localStorage.getItem("token");
+        try {
+            const res = await fetch(`http://localhost:8000/projects/${editProject.id}`, {
+                method: "PATCH",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    title: data.name,
+                    icon: data.icon,
+                    prompt: data.description,
+                    tags: data.tags
+                })
+            });
+            if (res.ok) {
+                fetchProjects(token!, user.uuid);
+                setEditProject(null);
+            }
+        } catch (error) {
+            console.error("Update project failed", error);
+        }
     };
 
-    const handleDelete = () => {
-        setProjects(projects.filter(p => p.id !== deleteTarget!.id));
-        setDeleteTarget(null);
+    const handleDelete = async () => {
+        if (!user || !deleteTarget) return;
+        const token = localStorage.getItem("token");
+        try {
+            const res = await fetch(`http://localhost:8000/projects/${deleteTarget.id}`, {
+                method: "DELETE",
+                headers: {
+                    "Authorization": `Bearer ${token}`
+                }
+            });
+            if (res.ok) {
+                fetchProjects(token!, user.uuid);
+                setDeleteTarget(null);
+            }
+        } catch (error) {
+            console.error("Delete project failed", error);
+        }
     };
+
+    if (isLoading || !user) {
+        return (
+            <div className="min-h-screen bg-background flex items-center justify-center">
+                <div className="flex flex-col items-center gap-4">
+                    <svg className="animate-spin h-8 w-8 text-primary" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <p className="text-muted-foreground animate-pulse">Loading projects...</p>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen bg-background">
-            <AppHeader user={MOCK_USER} />
+            <AppHeader user={user} />
 
             {/* Background effects */}
             <div className="pointer-events-none fixed inset-0" style={{ background: "var(--gradient-glow)" }} />
@@ -628,12 +670,11 @@ const ProjectsPage = () => {
                 </div>
 
                 {/* ── Summary Stats ────────────────────────── */}
-                <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3">
                     {[
                         { label: "Total Projects", value: projects.length, icon: "📁", accent: "text-primary" },
                         { label: "Active", value: activeCount, icon: "✅", accent: "text-emerald-400" },
                         { label: "Warnings", value: warningCount, icon: "⚠️", accent: "text-amber-400" },
-                        { label: "Total Devices", value: totalDevices, icon: "📡", accent: "text-foreground" },
                     ].map((stat) => (
                         <div key={stat.label} className="card-shine rounded-2xl border border-border/60 bg-card px-5 py-4 shadow-md">
                             <span className="text-2xl">{stat.icon}</span>
@@ -647,10 +688,6 @@ const ProjectsPage = () => {
                 <div className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-border/50 bg-card/40 px-5 py-3">
                     <span className="text-xs text-muted-foreground">
                         <span className="font-semibold text-foreground">{totalDataPoints.toLocaleString()}</span> total data points
-                    </span>
-                    <span className="hidden h-3 w-px bg-border sm:block" />
-                    <span className="text-xs text-muted-foreground">
-                        <span className="font-semibold text-foreground">{totalDevices}</span> connected devices
                     </span>
                     <span className="hidden h-3 w-px bg-border sm:block" />
                     <span className="text-xs text-muted-foreground">
@@ -683,7 +720,7 @@ const ProjectsPage = () => {
                     <div className="flex flex-wrap items-center gap-2">
                         {/* Status filter */}
                         <div className="flex rounded-xl border border-border/60 bg-card overflow-hidden">
-                            {(["All", "Active", "Warning", "Idle"] as const).map((s) => (
+                            {(["All", "Active", "Warning"] as const).map((s) => (
                                 <button
                                     key={s}
                                     onClick={() => setFilterStatus(s)}
@@ -705,7 +742,6 @@ const ProjectsPage = () => {
                         >
                             <option value="name">Sort: Name</option>
                             <option value="uptime">Sort: Uptime</option>
-                            <option value="devices">Sort: Devices</option>
                             <option value="dataPoints">Sort: Data Points</option>
                         </select>
 
@@ -756,7 +792,6 @@ const ProjectsPage = () => {
                             <ProjectGridCard
                                 key={p.id}
                                 project={p}
-                                onOpen={() => navigate(`/projects/${p.id}/edit`)}
                                 onEdit={() => setEditProject(p)}
                                 onDelete={() => setDeleteTarget(p)}
                             />
@@ -768,7 +803,6 @@ const ProjectsPage = () => {
                             <ProjectListRow
                                 key={p.id}
                                 project={p}
-                                onOpen={() => navigate(`/projects/${p.id}/edit`)}
                                 onEdit={() => setEditProject(p)}
                                 onDelete={() => setDeleteTarget(p)}
                             />
@@ -779,7 +813,7 @@ const ProjectsPage = () => {
 
             {/* ── Modals ───────────────────────────────────── */}
             {showForm && (
-                <ProjectFormModal onSave={handleCreate} onClose={() => setShowForm(false)} />
+                <ProjectFormModal onSave={handleCreate} onClose={() => setShowForm(false)} isGenerating={isGenerating} />
             )}
             {editProject && (
                 <ProjectFormModal initial={editProject} onSave={handleEdit} onClose={() => setEditProject(null)} />

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import logo from "@/assets/logo.png";
 import logoText from "@/assets/Screenshot_2026-02-11_150622-removebg-preview.png";
 
@@ -27,64 +27,6 @@ interface Project {
     icon: string;
 }
 
-const MOCK_PROJECTS: Project[] = [
-    {
-        id: 1,
-        name: "Smart Factory Grid",
-        description: "Industrial sensor network monitoring production line health",
-        devices: 48,
-        dataPoints: 128400,
-        uptime: 99.2,
-        status: "Active",
-        lastActivity: "2 min ago",
-        icon: "🏭",
-    },
-    {
-        id: 2,
-        name: "Urban Weather Net",
-        description: "City-wide environmental monitoring with 50+ weather nodes",
-        devices: 53,
-        dataPoints: 94200,
-        uptime: 97.8,
-        status: "Active",
-        lastActivity: "8 min ago",
-        icon: "🌦️",
-    },
-    {
-        id: 3,
-        name: "AgriSense Fields",
-        description: "Precision agriculture soil & moisture analytics",
-        devices: 22,
-        dataPoints: 41800,
-        uptime: 85.4,
-        status: "Warning",
-        lastActivity: "34 min ago",
-        icon: "🌾",
-    },
-    {
-        id: 4,
-        name: "Cold Chain Monitor",
-        description: "Pharmaceutical cold-storage temperature compliance",
-        devices: 15,
-        dataPoints: 22300,
-        uptime: 100,
-        status: "Active",
-        lastActivity: "1 min ago",
-        icon: "❄️",
-    },
-    {
-        id: 5,
-        name: "Office Energy Hub",
-        description: "Smart building energy usage optimisation",
-        devices: 9,
-        dataPoints: 8700,
-        uptime: 72.1,
-        status: "Idle",
-        lastActivity: "3 hr ago",
-        icon: "⚡",
-    },
-];
-
 // ─── Status helpers ──────────────────────────────────────────────────────────
 
 const STATUS_STYLES: Record<ProjectStatus, { dot: string; badge: string }> = {
@@ -109,14 +51,6 @@ function HomeHeader({ user }: { user: typeof MOCK_USER }) {
 
                 {/* Right side */}
                 <div className="flex items-center gap-4">
-                    {/* Notification bell */}
-                    <button className="relative rounded-xl p-2.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                        <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                                d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                        </svg>
-                        <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary" />
-                    </button>
 
                     {/* Avatar + menu */}
                     <div className="relative">
@@ -144,21 +78,28 @@ function HomeHeader({ user }: { user: typeof MOCK_USER }) {
                                         <svg className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                                         </svg>
-                                        Edit Profile
+                                        Profile
                                     </Link>
                                     <Link to="/projects" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted">
                                         <svg className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
                                         </svg>
-                                        Manage Projects
+                                        Projects
                                     </Link>
                                     <div className="my-1 border-t border-border/50" />
-                                    <Link to="/signin" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-destructive transition-colors hover:bg-destructive/10">
+                                    <button
+                                        onClick={() => {
+                                            localStorage.removeItem("token");
+                                            localStorage.removeItem("user");
+                                            window.location.href = "/signin";
+                                        }}
+                                        className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-destructive transition-colors hover:bg-destructive/10"
+                                    >
                                         <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                                         </svg>
                                         Sign Out
-                                    </Link>
+                                    </button>
                                 </div>
                             </div>
                         )}
@@ -215,15 +156,8 @@ function ProjectCard({ project }: { project: Project }) {
             </div>
 
             {/* Stats row */}
-            <div className="mt-4 grid grid-cols-3 gap-2">
-                <StatPill label="Devices" value={project.devices} />
+            <div className="mt-4">
                 <StatPill label="Data Points" value={project.dataPoints.toLocaleString()} />
-                <StatPill label="Uptime" value={`${project.uptime}%`} />
-            </div>
-
-            {/* Uptime bar */}
-            <div className="mt-3 px-0.5">
-                <UptimeBar value={project.uptime} />
             </div>
 
             {/* Footer */}
@@ -245,13 +179,117 @@ function ProjectCard({ project }: { project: Project }) {
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 const HomePage = () => {
-    const user = MOCK_USER;
-    const projects = MOCK_PROJECTS;
+    const navigate = useNavigate();
+    const [user, setUser] = useState<typeof MOCK_USER | null>(null);
+    const [projects, setProjects] = useState<Project[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
 
-    const totalDevices = projects.reduce((s, p) => s + p.devices, 0);
+    useEffect(() => {
+        const fetchDashboardData = async () => {
+            const token = localStorage.getItem("token");
+            if (!token) {
+                navigate("/signin");
+                return;
+            }
+
+            try {
+                // 1. Fetch User
+                const userResponse = await fetch("http://localhost:8000/auth/me", {
+                    method: "GET",
+                    headers: {
+                        "Authorization": `Bearer ${token}`
+                    }
+                });
+
+                if (!userResponse.ok) {
+                    throw new Error("Failed to fetch user");
+                }
+
+                const userData = await userResponse.json();
+
+                // Construct standard user object
+                const joinedDateObj = new Date(userData.created_at || Date.now());
+                const formattedUser = {
+                    name: userData.name || "Unknown User",
+                    email: userData.email,
+                    role: "IoT Engineer", // Backend doesn't have roles right now
+                    avatarInitials: (userData.name || "U").substring(0, 2).toUpperCase(),
+                    joinedDate: joinedDateObj.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+                };
+
+                setUser(formattedUser);
+                localStorage.setItem("user", JSON.stringify(userData));
+
+                // 2. Fetch Projects for this user
+                const userId = userData.uuid;
+                const projectsResponse = await fetch(`http://localhost:8000/projects/user/${userId}`, {
+                    method: "GET",
+                    headers: {
+                        "Authorization": `Bearer ${token}`
+                    }
+                });
+
+                if (projectsResponse.ok) {
+                    const projectsData = await projectsResponse.json();
+
+                    // Map backend schema to frontend UI schema
+                    const mappedProjects: Project[] = projectsData.map((p: any) => {
+                        let lastActiveStr = "Unknown";
+                        if (p.last_active || p.created_on) {
+                            const date = new Date(p.last_active || p.created_on);
+                            const now = new Date();
+                            const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 3600 * 24));
+                            if (diffDays === 0) lastActiveStr = "Today";
+                            else if (diffDays === 1) lastActiveStr = "Yesterday";
+                            else lastActiveStr = `${diffDays} days ago`;
+                        }
+
+                        return {
+                            id: p.uuid, // Use uuid as key/id
+                            name: p.title || "Untitled Project",
+                            description: p.prompt || "No description provided.",
+                            devices: 0, // Backend doesn't support devices currently
+                            dataPoints: p.datapoints_count || 0,
+                            uptime: 100, // Hardcode for now, or derive from status
+                            status: "Active", // Default to Active
+                            lastActivity: lastActiveStr,
+                            icon: p.icon || "📁",
+                        };
+                    });
+
+                    setProjects(mappedProjects);
+                }
+
+            } catch (error) {
+                console.error("Dashboard error:", error);
+                // Clear state on fatal auth error
+                localStorage.removeItem("token");
+                localStorage.removeItem("user");
+                navigate("/signin");
+            } finally {
+                setIsLoading(false);
+            }
+        };
+
+        fetchDashboardData();
+    }, [navigate]);
+
+    if (isLoading || !user) {
+        return (
+            <div className="min-h-screen bg-background flex items-center justify-center">
+                <div className="flex flex-col items-center gap-4">
+                    <svg className="animate-spin h-8 w-8 text-primary" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <p className="text-muted-foreground animate-pulse">Loading dashboard...</p>
+                </div>
+            </div>
+        );
+    }
+
     const totalDataPoints = projects.reduce((s, p) => s + p.dataPoints, 0);
     const activeProjects = projects.filter(p => p.status === "Active").length;
-    const avgUptime = (projects.reduce((s, p) => s + p.uptime, 0) / projects.length).toFixed(1);
 
     const now = new Date();
     const hour = now.getHours();
@@ -287,9 +325,6 @@ const HomePage = () => {
                                 <span className="text-gradient">.</span>
                             </h1>
                             <div className="mt-2 flex flex-wrap items-center gap-3">
-                                <span className="rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-                                    {user.role}
-                                </span>
                                 <span className="text-xs text-muted-foreground">Member since {user.joinedDate}</span>
                             </div>
                         </div>
@@ -316,13 +351,11 @@ const HomePage = () => {
                     </div>
                 </div>
 
-                {/* ── Quick Stats ──────────────────────────── */}
-                <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3">
                     {[
                         { label: "Total Projects", value: projects.length, icon: "📁", accent: "text-primary" },
                         { label: "Active Projects", value: activeProjects, icon: "✅", accent: "text-emerald-400" },
-                        { label: "Total Devices", value: totalDevices, icon: "📡", accent: "text-accent-foreground" },
-                        { label: "Avg Uptime", value: `${avgUptime}%`, icon: "⏱️", accent: "text-amber-400" },
+                        { label: "Total Data Points", value: totalDataPoints.toLocaleString(), icon: "📊", accent: "text-amber-400" },
                     ].map((stat) => (
                         <div key={stat.label} className="card-shine rounded-2xl border border-border/60 bg-card px-5 py-4 shadow-md">
                             <span className="text-2xl">{stat.icon}</span>
@@ -355,25 +388,6 @@ const HomePage = () => {
                     </div>
                 </div>
 
-                {/* ── Data Summary Footer ──────────────────── */}
-                <div className="mt-10 rounded-2xl border border-border/60 bg-card/50 p-6">
-                    <p className="mb-4 text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-                        Platform Overview
-                    </p>
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                        {[
-                            { label: "Total Data Points", value: totalDataPoints.toLocaleString() },
-                            { label: "Connected Devices", value: totalDevices },
-                            { label: "Active Streams", value: activeProjects * 4 },
-                            { label: "Alerts Today", value: 3 },
-                        ].map((item) => (
-                            <div key={item.label} className="text-center">
-                                <p className="text-2xl font-bold text-foreground">{item.value}</p>
-                                <p className="mt-0.5 text-xs text-muted-foreground">{item.label}</p>
-                            </div>
-                        ))}
-                    </div>
-                </div>
             </div>
         </div>
     );

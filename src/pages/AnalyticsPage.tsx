@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
+import Papa from "papaparse";
 import {
     LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
     ResponsiveContainer, ReferenceLine, Brush,
@@ -7,31 +8,21 @@ import {
 import logo from "@/assets/logo.png";
 import logoText from "@/assets/Screenshot_2026-02-11_150622-removebg-preview.png";
 
-// ─── Mock data (mirrors EditProjectPage) ──────────────────────────────────────
-const LOCATIONS = ["Rainforest", "Desert", "Arctic", "Coastal", "Urban", "Mountain", "Savanna", "Wetland"];
-
-function generateRows(count = 50) {
-    const base = new Date(2025, 0, 15, 12, 0, 0);
-    return Array.from({ length: count }, (_, i) => {
-        const d = new Date(base.getTime() + i * 30_000);
-        return {
-            id: String(i + 1),
-            date: d.toLocaleDateString("en-GB"),
-            time: d.toLocaleTimeString("en-GB"),
-            temperature: parseFloat((80 + Math.random() * 6).toFixed(2)),
-            humidity: parseFloat((75 + Math.random() * 5).toFixed(1)),
-            location: LOCATIONS[i % 4],
-        };
-    });
+interface Project {
+    uuid: string;
+    title: string;
+    prompt: string;
+    icon: string;
+    csv_link: string;
 }
 
-const PROJECTS: Record<string, { name: string; icon: string }> = {
-    "1": { name: "Smart Factory Grid", icon: "🏭" },
-    "2": { name: "Urban Weather Net", icon: "🌦️" },
-    "3": { name: "AgriSense Fields", icon: "🌾" },
-    "4": { name: "Cold Chain Monitor", icon: "❄️" },
-    "5": { name: "Office Energy Hub", icon: "⚡" },
-};
+interface ChartRow {
+    id: string;
+    date: string;
+    time: string;
+    temperature: number;
+    humidity: number;
+}
 
 // ─── Custom Tooltip ────────────────────────────────────────────────────────────
 const CustomTooltip = ({ active, payload, label }: any) => {
@@ -61,25 +52,78 @@ function StatCard({ label, value, sub, color }: { label: string; value: string; 
     );
 }
 
-// ─── Page ──────────────────────────────────────────────────────────────────────
 export default function AnalyticsPage() {
     const { id } = useParams<{ id: string }>();
-    const project = PROJECTS[id ?? "1"] ?? PROJECTS["1"];
+
+    const [project, setProject] = useState<Project | null>(null);
+    const [data, setData] = useState<ChartRow[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
 
     const [visTemp, setVisTemp] = useState(true);
     const [visHum, setVisHum] = useState(true);
-    const [rowCount, setRowCount] = useState(50);
+    const [visibleRows, setVisibleRows] = useState<number | null>(null);
 
-    const data = useMemo(() => generateRows(rowCount), [rowCount]);
+    useEffect(() => {
+        const fetchData = async () => {
+            if (!id) return;
+            setIsLoading(true);
+            try {
+                const token = localStorage.getItem("token");
+                const res = await fetch(`http://localhost:8000/projects/${id}`, {
+                    headers: { "Authorization": `Bearer ${token}` }
+                });
+                if (!res.ok) throw new Error("Failed to fetch project");
+                const pData = await res.json();
+                setProject(pData);
 
-    const temps = data.map(r => r.temperature);
-    const hums = data.map(r => r.humidity);
-    const avgTemp = (temps.reduce((s, v) => s + v, 0) / temps.length).toFixed(2);
-    const avgHum = (hums.reduce((s, v) => s + v, 0) / hums.length).toFixed(1);
-    const maxTemp = Math.max(...temps).toFixed(2);
-    const minTemp = Math.min(...temps).toFixed(2);
+                if (pData.csv_link) {
+                    const dlRes = await fetch(`http://localhost:8000/projects/${id}/download_url`, {
+                        headers: { "Authorization": `Bearer ${token}` }
+                    });
+                    if (dlRes.ok) {
+                        const { download_url } = await dlRes.json();
+                        Papa.parse(download_url, {
+                            download: true,
+                            header: true,
+                            skipEmptyLines: true,
+                            complete: (results) => {
+                                const parsed = results.data.map((row: any, i) => ({
+                                    id: String(i),
+                                    date: row["Date"] || "",
+                                    time: row["Time"] || "",
+                                    temperature: parseFloat(row["Temperature(F)"] || 0),
+                                    humidity: parseFloat(row["Humidity(%)"] || 0),
+                                }));
+                                setData(parsed);
+                                setIsLoading(false);
+                            }
+                        });
+                    } else {
+                        setIsLoading(false);
+                    }
+                } else {
+                    setIsLoading(false);
+                }
+            } catch (error) {
+                console.error("Error fetching analytics data", error);
+                setIsLoading(false);
+            }
+        };
+        fetchData();
+    }, [id]);
 
-    const chartData = data.map(r => ({ time: r.time, temperature: r.temperature, humidity: r.humidity }));
+    const temps = data.map(r => r.temperature).filter(n => !isNaN(n));
+    const hums = data.map(r => r.humidity).filter(n => !isNaN(n));
+
+    const avgTemp = temps.length ? (temps.reduce((s, v) => s + v, 0) / temps.length).toFixed(2) : "0.00";
+    const avgHum = hums.length ? (hums.reduce((s, v) => s + v, 0) / hums.length).toFixed(1) : "0.0";
+    const maxTemp = temps.length ? Math.max(...temps).toFixed(2) : "0.00";
+    const minTemp = temps.length ? Math.min(...temps).toFixed(2) : "0.00";
+    const maxHum = hums.length ? Math.max(...hums).toFixed(1) : "0.0";
+    const minHum = hums.length ? Math.min(...hums).toFixed(1) : "0.0";
+
+    const chartData = data;
+    const displayedRowCount = visibleRows !== null ? visibleRows : data.length;
 
     // colours matching the app's design system
     const TEMP_COLOR = "hsl(262 83% 65%)"; // primary purple
@@ -98,9 +142,9 @@ export default function AnalyticsPage() {
                         <img src={logoText} className="h-9 -ml-4 relative top-1" alt="" />
                     </Link>
                     <div className="flex items-center gap-3">
-                        <span className="text-lg">{project.icon}</span>
+                        <span className="text-lg">{project?.icon || "📊"}</span>
                         <div>
-                            <p className="text-sm font-semibold text-foreground leading-tight">{project.name}</p>
+                            <p className="text-sm font-semibold text-foreground leading-tight">{project?.title || "Loading..."}</p>
                             <p className="text-xs text-muted-foreground">Analytics Dashboard</p>
                         </div>
                     </div>
@@ -115,142 +159,149 @@ export default function AnalyticsPage() {
             </header>
 
             <div className="relative mx-auto max-w-7xl px-6 py-8 space-y-8">
-
-                {/* Page title */}
-                <div>
-                    <h1 className="text-2xl font-bold text-foreground">Temperature &amp; Humidity Over Time</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        Sensor readings sampled every 30 seconds · {data.length} data points
-                    </p>
-                </div>
-
-                {/* Stat cards */}
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                    <StatCard label="Avg Temperature" value={`${avgTemp}°`} sub={`Range ${minTemp}° – ${maxTemp}°`} color="text-primary" />
-                    <StatCard label="Peak Temperature" value={`${maxTemp}°`} sub="Maximum recorded" color="text-amber-400" />
-                    <StatCard label="Avg Humidity" value={`${avgHum}%`} sub="Mean relative humidity" color="text-sky-400" />
-                    <StatCard label="Data Points" value={String(data.length)} sub="Rows in dataset" color="text-emerald-400" />
-                </div>
-
-                {/* Main chart card */}
-                <div className="card-shine rounded-2xl border border-border/60 bg-card p-6">
-                    {/* Chart toolbar */}
-                    <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-                        <div>
-                            <h2 className="text-base font-semibold text-foreground">Sensor Readings</h2>
-                            <p className="text-xs text-muted-foreground">Time on X-axis · Values on Y-axis</p>
-                        </div>
-                        <div className="flex items-center gap-3 flex-wrap">
-                            {/* Series toggles */}
-                            <button onClick={() => setVisTemp(!visTemp)}
-                                className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all ${visTemp ? "border-primary/40 bg-primary/10 text-primary" : "border-border/50 bg-muted text-muted-foreground"}`}>
-                                <span className="h-2.5 w-2.5 rounded-full flex-shrink-0" style={{ background: TEMP_COLOR }} />
-                                Temperature
-                            </button>
-                            <button onClick={() => setVisHum(!visHum)}
-                                className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all ${visHum ? "border-sky-400/40 bg-sky-400/10 text-sky-400" : "border-border/50 bg-muted text-muted-foreground"}`}>
-                                <span className="h-2.5 w-2.5 rounded-full flex-shrink-0" style={{ background: HUM_COLOR }} />
-                                Humidity
-                            </button>
-                            {/* Row count selector */}
-                            <div className="flex items-center gap-1.5 rounded-lg border border-border/50 bg-background px-3 py-1.5">
-                                <span className="text-xs text-muted-foreground">Rows:</span>
-                                {[25, 50, 100, 200].map(n => (
-                                    <button key={n} onClick={() => setRowCount(n)}
-                                        className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${rowCount === n ? "bg-primary/20 text-primary" : "text-muted-foreground hover:text-foreground"}`}>
-                                        {n}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
+                {isLoading ? (
+                    <div className="flex flex-col items-center justify-center py-32 opacity-50">
+                        <div className="mb-4 h-12 w-12 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+                        <p className="text-muted-foreground">Crunching analytics data...</p>
                     </div>
+                ) : (
+                    <>
+                        {/* Page title */}
+                        <div>
+                            <h1 className="text-2xl font-bold text-foreground">Temperature &amp; Humidity Over Time</h1>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Sensor readings sampled every 30 seconds · {data.length} data points
+                            </p>
+                        </div>
 
-                    {/* Chart */}
-                    <ResponsiveContainer width="100%" height={420}>
-                        <LineChart data={chartData} margin={{ top: 8, right: 20, left: 0, bottom: 8 }}>
-                            <defs>
-                                <linearGradient id="tempGrad" x1="0" y1="0" x2="1" y2="0">
-                                    <stop offset="0%" stopColor={TEMP_COLOR} stopOpacity={0.8} />
-                                    <stop offset="100%" stopColor={TEMP_COLOR} stopOpacity={1} />
-                                </linearGradient>
-                                <linearGradient id="humGrad" x1="0" y1="0" x2="1" y2="0">
-                                    <stop offset="0%" stopColor={HUM_COLOR} stopOpacity={0.8} />
-                                    <stop offset="100%" stopColor={HUM_COLOR} stopOpacity={1} />
-                                </linearGradient>
-                            </defs>
+                        {/* Stat cards */}
+                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7">
+                            <StatCard label="Avg Temp" value={`${avgTemp}°`} sub={`Mean of set`} color="text-primary" />
+                            <StatCard label="Peak Temp" value={`${maxTemp}°`} sub="Max recorded" color="text-amber-400" />
+                            <StatCard label="Least Temp" value={`${minTemp}°`} sub="Min recorded" color="text-blue-400" />
+                            <StatCard label="Avg Hum" value={`${avgHum}%`} sub="Mean rel hum" color="text-sky-400" />
+                            <StatCard label="Peak Hum" value={`${maxHum}%`} sub="Max recorded" color="text-teal-400" />
+                            <StatCard label="Least Hum" value={`${minHum}%`} sub="Min recorded" color="text-cyan-600" />
+                            <StatCard label="Data Points" value={String(data.length)} sub="Rows in set" color="text-emerald-400" />
+                        </div>
 
-                            <CartesianGrid strokeDasharray="3 3" stroke="hsl(228 35% 18%)" vertical={false} />
+                        {/* Main chart card */}
+                        <div className="card-shine rounded-2xl border border-border/60 bg-card p-6">
+                            {/* Chart toolbar */}
+                            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+                                <div>
+                                    <h2 className="text-base font-semibold text-foreground">Sensor Readings</h2>
+                                    <p className="text-xs text-muted-foreground">Showing {displayedRowCount} rows in the current window</p>
+                                </div>
+                                <div className="flex items-center gap-3 flex-wrap">
+                                    {/* Series toggles */}
+                                    <button onClick={() => setVisTemp(!visTemp)}
+                                        className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all ${visTemp ? "border-primary/40 bg-primary/10 text-primary" : "border-border/50 bg-muted text-muted-foreground"}`}>
+                                        <span className="h-2.5 w-2.5 rounded-full flex-shrink-0" style={{ background: TEMP_COLOR }} />
+                                        Temperature
+                                    </button>
+                                    <button onClick={() => setVisHum(!visHum)}
+                                        className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all ${visHum ? "border-sky-400/40 bg-sky-400/10 text-sky-400" : "border-border/50 bg-muted text-muted-foreground"}`}>
+                                        <span className="h-2.5 w-2.5 rounded-full flex-shrink-0" style={{ background: HUM_COLOR }} />
+                                        Humidity
+                                    </button>
+                                </div>
+                            </div>
 
-                            <XAxis dataKey="time"
-                                tick={{ fill: "hsl(215 20% 55%)", fontSize: 11 }}
-                                tickLine={false}
-                                axisLine={{ stroke: "hsl(228 35% 20%)" }}
-                                interval={Math.floor(chartData.length / 8)}
-                            />
+                            {/* Chart */}
+                            <ResponsiveContainer width="100%" height={420}>
+                                <LineChart data={chartData} margin={{ top: 8, right: 20, left: 0, bottom: 8 }}>
+                                    <defs>
+                                        <linearGradient id="tempGrad" x1="0" y1="0" x2="1" y2="0">
+                                            <stop offset="0%" stopColor={TEMP_COLOR} stopOpacity={0.8} />
+                                            <stop offset="100%" stopColor={TEMP_COLOR} stopOpacity={1} />
+                                        </linearGradient>
+                                        <linearGradient id="humGrad" x1="0" y1="0" x2="1" y2="0">
+                                            <stop offset="0%" stopColor={HUM_COLOR} stopOpacity={0.8} />
+                                            <stop offset="100%" stopColor={HUM_COLOR} stopOpacity={1} />
+                                        </linearGradient>
+                                    </defs>
 
-                            {/* Left Y-axis for Temperature */}
-                            <YAxis yAxisId="temp"
-                                domain={["auto", "auto"]}
-                                tick={{ fill: TEMP_COLOR, fontSize: 11 }}
-                                axisLine={false}
-                                tickLine={false}
-                                tickFormatter={(v: number) => `${v}°`}
-                                width={48}
-                            />
+                                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(228 35% 18%)" vertical={false} />
 
-                            {/* Right Y-axis for Humidity */}
-                            <YAxis yAxisId="hum" orientation="right"
-                                domain={["auto", "auto"]}
-                                tick={{ fill: HUM_COLOR, fontSize: 11 }}
-                                axisLine={false}
-                                tickLine={false}
-                                tickFormatter={(v: number) => `${v}%`}
-                                width={44}
-                            />
+                                    <XAxis dataKey="time"
+                                        tick={{ fill: "hsl(215 20% 55%)", fontSize: 11 }}
+                                        tickLine={false}
+                                        axisLine={{ stroke: "hsl(228 35% 20%)" }}
+                                        interval={Math.floor(chartData.length / 8)}
+                                    />
 
-                            <Tooltip content={<CustomTooltip />} />
+                                    {/* Left Y-axis for Temperature */}
+                                    <YAxis yAxisId="temp"
+                                        domain={["auto", "auto"]}
+                                        tick={{ fill: TEMP_COLOR, fontSize: 11 }}
+                                        axisLine={false}
+                                        tickLine={false}
+                                        tickFormatter={(v: number) => `${v}°`}
+                                        width={48}
+                                    />
 
-                            <Legend
-                                wrapperStyle={{ paddingTop: 16, fontSize: 12 }}
-                                formatter={(value) => <span style={{ color: "hsl(215 20% 65%)" }}>{value}</span>}
-                            />
+                                    {/* Right Y-axis for Humidity */}
+                                    <YAxis yAxisId="hum" orientation="right"
+                                        domain={["auto", "auto"]}
+                                        tick={{ fill: HUM_COLOR, fontSize: 11 }}
+                                        axisLine={false}
+                                        tickLine={false}
+                                        tickFormatter={(v: number) => `${v}%`}
+                                        width={44}
+                                    />
 
-                            {/* Average reference lines */}
-                            {visTemp && (
-                                <ReferenceLine yAxisId="temp" y={parseFloat(avgTemp)}
-                                    stroke={TEMP_COLOR} strokeDasharray="6 3" strokeOpacity={0.4}
-                                    label={{ value: `avg ${avgTemp}°`, fill: TEMP_COLOR, fontSize: 10, position: "insideTopLeft" }} />
-                            )}
-                            {visHum && (
-                                <ReferenceLine yAxisId="hum" y={parseFloat(avgHum)}
-                                    stroke={HUM_COLOR} strokeDasharray="6 3" strokeOpacity={0.4}
-                                    label={{ value: `avg ${avgHum}%`, fill: HUM_COLOR, fontSize: 10, position: "insideTopRight" }} />
-                            )}
+                                    <Tooltip content={<CustomTooltip />} />
 
-                            {visTemp && (
-                                <Line yAxisId="temp" type="monotone" dataKey="temperature" name="Temperature"
-                                    stroke={TEMP_COLOR} strokeWidth={2}
-                                    dot={false} activeDot={{ r: 5, strokeWidth: 0 }}
-                                />
-                            )}
-                            {visHum && (
-                                <Line yAxisId="hum" type="monotone" dataKey="humidity" name="Humidity"
-                                    stroke={HUM_COLOR} strokeWidth={2}
-                                    dot={false} activeDot={{ r: 5, strokeWidth: 0 }}
-                                />
-                            )}
+                                    <Legend
+                                        wrapperStyle={{ paddingTop: 16, fontSize: 12 }}
+                                        formatter={(value) => <span style={{ color: "hsl(215 20% 65%)" }}>{value}</span>}
+                                    />
 
-                            {/* Brush for zooming */}
-                            <Brush dataKey="time" height={24} stroke="hsl(228 35% 25%)"
-                                fill="hsl(228 35% 14%)" travellerWidth={8}
-                                tickFormatter={() => ""} />
-                        </LineChart>
-                    </ResponsiveContainer>
+                                    {/* Average reference lines */}
+                                    {visTemp && (
+                                        <ReferenceLine yAxisId="temp" y={parseFloat(avgTemp)}
+                                            stroke={TEMP_COLOR} strokeDasharray="6 3" strokeOpacity={0.4}
+                                            label={{ value: `avg ${avgTemp}°`, fill: TEMP_COLOR, fontSize: 10, position: "insideTopLeft" }} />
+                                    )}
+                                    {visHum && (
+                                        <ReferenceLine yAxisId="hum" y={parseFloat(avgHum)}
+                                            stroke={HUM_COLOR} strokeDasharray="6 3" strokeOpacity={0.4}
+                                            label={{ value: `avg ${avgHum}%`, fill: HUM_COLOR, fontSize: 10, position: "insideTopRight" }} />
+                                    )}
 
-                    <p className="mt-3 text-center text-[11px] text-muted-foreground">
-                        Drag the brush below the chart to zoom into a time window · Hover for exact values
-                    </p>
-                </div>
+                                    {visTemp && (
+                                        <Line yAxisId="temp" type="monotone" dataKey="temperature" name="Temperature"
+                                            stroke={TEMP_COLOR} strokeWidth={2}
+                                            dot={false} activeDot={{ r: 5, strokeWidth: 0 }}
+                                        />
+                                    )}
+                                    {visHum && (
+                                        <Line yAxisId="hum" type="monotone" dataKey="humidity" name="Humidity"
+                                            stroke={HUM_COLOR} strokeWidth={2}
+                                            dot={false} activeDot={{ r: 5, strokeWidth: 0 }}
+                                        />
+                                    )}
+
+                                    {/* Brush for zooming */}
+                                    <Brush dataKey="time" height={24} stroke="hsl(228 35% 25%)"
+                                        fill="hsl(228 35% 14%)" travellerWidth={8}
+                                        tickFormatter={() => ""}
+                                        onChange={(e: any) => {
+                                            if (e && e.startIndex !== undefined && e.endIndex !== undefined) {
+                                                setVisibleRows(e.endIndex - e.startIndex + 1);
+                                            }
+                                        }}
+                                    />
+                                </LineChart>
+                            </ResponsiveContainer>
+
+                            <p className="mt-3 text-center text-[11px] text-muted-foreground">
+                                Drag the brush below the chart to zoom into a time window · Hover for exact values
+                            </p>
+                        </div>
+                    </>
+                )}
             </div>
         </div>
     );

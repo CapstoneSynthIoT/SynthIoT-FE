@@ -4,14 +4,14 @@ import { Link } from "react-router-dom";
 
 const PRODUCT_LINKS: { label: string; to: string }[] = [
   { label: "Features", to: "/features" },
-  { label: "Pricing", to: "#" },
-  { label: "Docs", to: "#" },
+  { label: "Pricing", to: "/under-construction" },
+  { label: "Docs", to: "/under-construction" },
 ];
 
 const COMPANY_LINKS: { label: string; to: string }[] = [
-  { label: "About", to: "#" },
-  { label: "Blog", to: "#" },
-  { label: "Contact", to: "#" },
+  { label: "About", to: "/under-construction" },
+  { label: "Blog", to: "/under-construction" },
+  { label: "Contact", to: "/under-construction" },
 ];
 
 const Footer = () => {

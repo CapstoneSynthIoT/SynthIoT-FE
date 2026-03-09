@@ -1,48 +1,47 @@
 import { useState, useRef, useCallback, useEffect, KeyboardEvent, MouseEvent } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate, useBlocker } from "react-router-dom";
+import Papa from "papaparse";
 import logo from "@/assets/logo.png";
 import logoText from "@/assets/Screenshot_2026-02-11_150622-removebg-preview.png";
+import { useToast } from "@/hooks/use-toast";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
-type ProjectStatus = "Active" | "Idle" | "Warning";
-interface Project { id: number; name: string; description: string; devices: number; dataPoints: number; uptime: number; status: ProjectStatus; lastActivity: string; icon: string; createdAt: string; tags: string[]; }
-interface DataRow { id: string; date: string; time: string; temperature: string; humidity: string; location: string; }
+type ProjectStatus = "Active" | "Warning";
+interface Project { uuid: string; title: string; prompt: string; datapoints_count: number; status: ProjectStatus; last_active: string; icon: string; created_on: string; tags: string[]; csv_link: string; }
+interface DataRow { id: string;[key: string]: string; }
 
-// ─── Data ──────────────────────────────────────────────────────────────────────
-const PROJECTS_STORE: Project[] = [
-    { id: 1, name: "Smart Factory Grid", description: "Industrial sensor network monitoring production line health and equipment vitals in real-time.", devices: 48, dataPoints: 128400, uptime: 99.2, status: "Active", lastActivity: "2 min ago", icon: "🏭", createdAt: "2025-03-12", tags: ["industrial", "sensors", "monitoring"] },
-    { id: 2, name: "Urban Weather Net", description: "City-wide environmental monitoring with 50+ weather nodes tracking temperature, humidity, and air quality.", devices: 53, dataPoints: 94200, uptime: 97.8, status: "Active", lastActivity: "8 min ago", icon: "🌦️", createdAt: "2025-04-05", tags: ["environment", "weather", "urban"] },
-    { id: 3, name: "AgriSense Fields", description: "Precision agriculture soil & moisture analytics to optimize irrigation and crop yield predictions.", devices: 22, dataPoints: 41800, uptime: 85.4, status: "Warning", lastActivity: "34 min ago", icon: "🌾", createdAt: "2025-05-20", tags: ["agriculture", "soil", "irrigation"] },
-    { id: 4, name: "Cold Chain Monitor", description: "Pharmaceutical cold-storage temperature compliance across distributed warehouse locations.", devices: 15, dataPoints: 22300, uptime: 100, status: "Active", lastActivity: "1 min ago", icon: "❄️", createdAt: "2025-06-01", tags: ["pharma", "temperature", "compliance"] },
-    { id: 5, name: "Office Energy Hub", description: "Smart building energy usage optimisation with automated scheduling and anomaly detection.", devices: 9, dataPoints: 8700, uptime: 72.1, status: "Idle", lastActivity: "3 hr ago", icon: "⚡", createdAt: "2025-06-18", tags: ["energy", "building", "automation"] },
-];
+const MOCK_USER = { name: "Alex Johnson", email: "alex.johnson@synthiot.com", avatarInitials: "AJ" };
+
 const STATUS_STYLES: Record<ProjectStatus, { dot: string; badge: string }> = {
     Active: { dot: "bg-emerald-400", badge: "bg-emerald-400/10 text-emerald-400 border-emerald-400/20" },
     Warning: { dot: "bg-amber-400 animate-pulse", badge: "bg-amber-400/10  text-amber-400  border-amber-400/20" },
-    Idle: { dot: "bg-slate-400", badge: "bg-slate-400/10  text-slate-400  border-slate-400/20" },
 };
-const LOCATIONS = ["Rainforest", "Desert", "Arctic", "Coastal", "Urban", "Mountain", "Savanna", "Wetland"];
-const MOCK_USER = { name: "Alex Johnson", email: "alex.johnson@synthiot.com", avatarInitials: "AJ" };
 
-function generateRows(count = 50): DataRow[] {
-    const base = new Date(2025, 0, 15, 12, 0, 0);
-    return Array.from({ length: count }, (_, i) => {
-        const d = new Date(base.getTime() + i * 30_000);
-        return { id: String(i + 1), date: d.toLocaleDateString("en-GB"), time: d.toLocaleTimeString("en-GB"), temperature: (80 + Math.random() * 6).toFixed(2), humidity: (75 + Math.random() * 5).toFixed(1), location: LOCATIONS[i % 4] };
-    });
-}
-
-const COLS: { key: keyof DataRow; label: string; w: number; editable: boolean; right?: boolean }[] = [
-    { key: "date", label: "Date", w: 132, editable: true },
-    { key: "time", label: "Time", w: 110, editable: true },
-    { key: "temperature", label: "Temperature", w: 130, editable: true, right: true },
-    { key: "humidity", label: "Humidity (%)", w: 130, editable: true, right: true },
-    { key: "location", label: "Location", w: 150, editable: true },
-];
+type ColDef = { key: string; label: string; w: number; editable: boolean; right?: boolean };
 
 // ─── AppHeader ─────────────────────────────────────────────────────────────────
 function AppHeader() {
     const [open, setOpen] = useState(false);
+
+    // User Context
+    const [userName, setUserName] = useState("User Segment");
+    const [userEmail, setUserEmail] = useState("");
+    const [userInitials, setUserInitials] = useState("US");
+
+    useEffect(() => {
+        const storedUser = localStorage.getItem("user");
+        if (storedUser) {
+            try {
+                const u = JSON.parse(storedUser);
+                const name = u.name || "User";
+                setUserName(name);
+                setUserEmail(u.email || "");
+                const parts = name.trim().split(" ");
+                setUserInitials((parts[0][0] + (parts[1]?.[0] ?? parts[0][1] ?? "")).toUpperCase());
+            } catch (e) { console.error("Could not parse user", e); }
+        }
+    }, []);
+
     return (
         <header className="fixed top-0 left-0 right-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-xl">
             <div className="flex h-16 items-center justify-between px-5">
@@ -52,18 +51,20 @@ function AppHeader() {
                 </Link>
                 <div className="relative">
                     <button onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-xl border border-border/60 bg-card px-3 py-1.5 text-sm hover:bg-muted transition-colors">
-                        <div className="h-7 w-7 flex items-center justify-center rounded-lg bg-primary/20 text-xs font-bold text-primary">{MOCK_USER.avatarInitials}</div>
-                        <span className="hidden sm:block font-medium text-foreground">{MOCK_USER.name}</span>
+                        <div className="h-7 w-7 flex items-center justify-center rounded-lg bg-primary/20 text-xs font-bold text-primary">{userInitials}</div>
+                        <span className="hidden sm:block font-medium text-foreground">{userName}</span>
                         <svg className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                     </button>
                     {open && (
                         <div className="absolute right-0 mt-1.5 w-48 rounded-xl border border-border/60 bg-card shadow-2xl overflow-hidden z-50">
-                            <div className="border-b border-border/50 px-4 py-2.5"><p className="text-sm font-semibold text-foreground">{MOCK_USER.name}</p><p className="text-xs text-muted-foreground">{MOCK_USER.email}</p></div>
+                            <div className="border-b border-border/50 px-4 py-2.5"><p className="text-sm font-semibold text-foreground">{userName}</p><p className="text-xs text-muted-foreground">{userEmail}</p></div>
                             <div className="p-1">
                                 <Link to="/home" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-muted">Home</Link>
                                 <Link to="/profile" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-muted">Profile</Link>
                                 <div className="my-1 border-t border-border/50" />
-                                <Link to="/signin" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-destructive hover:bg-destructive/10">Sign Out</Link>
+                                <button onClick={() => { localStorage.removeItem("token"); localStorage.removeItem("user"); window.location.href = "/signin"; }} className="w-full flex items-center justify-start gap-2 rounded-lg px-3 py-2 text-sm text-destructive hover:bg-destructive/10">
+                                    Sign Out
+                                </button>
                             </div>
                         </div>
                     )}
@@ -93,14 +94,19 @@ function Cell({ value, editable, right, isActive, onActivate, onChange, onNav, o
         if (e.key === "ArrowUp") { e.preventDefault(); commit(); onNav("up"); }
     };
     const ck = (e: KeyboardEvent<HTMLDivElement>) => {
-        if (!editable) return;
+        if (!editable || editing) return;
         if (e.key === "Enter" || e.key === "F2") { setEditing(true); return; }
-        if (e.key === "ArrowDown") { onNav("down"); return; }
-        if (e.key === "ArrowUp") { onNav("up"); return; }
-        if (e.key === "ArrowLeft") { onNav("left"); return; }
-        if (e.key === "ArrowRight") { onNav("right"); return; }
+        if (e.key === "ArrowDown") { e.preventDefault(); onNav("down"); return; }
+        if (e.key === "ArrowUp") { e.preventDefault(); onNav("up"); return; }
+        if (e.key === "ArrowLeft") { e.preventDefault(); onNav("left"); return; }
+        if (e.key === "ArrowRight") { e.preventDefault(); onNav("right"); return; }
         if (e.key === "Tab") { e.preventDefault(); onNav(e.shiftKey ? "left" : "right"); return; }
-        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) { setDraft(e.key); setEditing(true); }
+        if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); setDraft(""); commit(); return; }
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+            // Don't setDraft(e.key) otherwise it double-types (11) because of autoFocus
+            setDraft("");
+            setEditing(true);
+        }
     };
     return (
         <div tabIndex={0} onFocus={onActivate} onClick={onActivate} onDoubleClick={() => { if (editable) setEditing(true); }} onKeyDown={ck}
@@ -195,11 +201,177 @@ function GenerateModal({ count, defLoc, onGenerate, onClose, loading }: {
 }
 
 // ─── Main Page ─────────────────────────────────────────────────────────────────
-const EditProjectPage = () => {
-    const { id } = useParams<{ id: string }>();
+export default function EditProjectPage() {
+    const { id } = useParams();
     const navigate = useNavigate();
-    const project = PROJECTS_STORE.find(p => String(p.id) === id) ?? PROJECTS_STORE[0];
-    const s = STATUS_STYLES[project.status];
+    const { toast } = useToast();
+
+    // Data mutation tracking
+    const [isDirty, setIsDirty] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+
+    // Block navigation if there are unsaved changes
+    const blocker = useBlocker(
+        ({ currentLocation, nextLocation }) =>
+            isDirty && currentLocation.pathname !== nextLocation.pathname
+    );
+
+    // Prevent closing/reloading the tab if unsaved changes exist
+    useEffect(() => {
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            if (isDirty) {
+                e.preventDefault();
+                e.returnValue = "";
+            }
+        };
+        window.addEventListener("beforeunload", handleBeforeUnload);
+        return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+    }, [isDirty]);
+
+    const handleSaveCSV = async () => {
+        if (!project || rows.length === 0) return;
+        setIsSaving(true);
+        try {
+            const token = localStorage.getItem("token");
+            // 1. Strip the front-end specific 'id' column back out
+            const exportRows = rows.map(({ id, ...rest }) => rest);
+            // 2. Convert to CSV string with papaparse
+            const csvString = Papa.unparse(exportRows);
+            // 3. Create a File object
+            const file = new File([csvString], `project_${project.uuid}.csv`, { type: "text/csv" });
+            const formData = new FormData();
+            formData.append("file", file);
+
+            const res = await fetch(`http://localhost:8000/projects/${project.uuid}/csv`, {
+                method: "PATCH",
+                headers: { "Authorization": `Bearer ${token}` },
+                body: formData
+            });
+
+            if (!res.ok) throw new Error("Failed to save CSV to backend");
+            setIsDirty(false);
+            if (blocker.state === "blocked") blocker.proceed();
+
+            toast({
+                title: "Changes Saved",
+                description: "Your dataset has been successfully updated on the server.",
+            });
+        } catch (e: any) {
+            console.error("Save error:", e);
+            toast({
+                title: "Save Failed",
+                description: e.message || "An error occurred while saving your changes.",
+                variant: "destructive",
+            });
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleDownloadCSV = () => {
+        if (!project || rows.length === 0) return;
+        // 1. Strip the front-end specific 'id' column back out
+        const exportRows = rows.map(({ id, ...rest }) => rest);
+        // 2. Convert to CSV string with papaparse
+        const csvString = Papa.unparse(exportRows);
+        // 3. Trigger download
+        const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", `project_${project.title.replace(/\s+/g, '_').toLowerCase()}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
+
+    // Project and Data State
+    const [project, setProject] = useState<Project | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [cols, setCols] = useState<ColDef[]>([]);
+    const [rows, setRows] = useState<DataRow[]>([]);
+    const [meta, setMeta] = useState({ name: "", description: "", status: "Active" as ProjectStatus, tags: [] as string[] });
+
+    // Fetch project and CSV data
+    useEffect(() => {
+        const fetchProjectAndData = async () => {
+            if (!id) return;
+            try {
+                const token = localStorage.getItem("token");
+                const res = await fetch(`http://localhost:8000/projects/${id}`, {
+                    headers: { "Authorization": `Bearer ${token}` }
+                });
+                if (!res.ok) throw new Error("Failed to fetch project");
+                const data = await res.json();
+
+                // Calculate status
+                const lastActivityDate = data.last_active ? new Date(data.last_active) : new Date(data.created_on);
+                const daysDiff = (new Date().getTime() - lastActivityDate.getTime()) / (1000 * 3600 * 24);
+                const computedStatus: ProjectStatus = daysDiff > 15 ? "Warning" : "Active";
+
+                const proj: Project = {
+                    uuid: data.uuid,
+                    title: data.title,
+                    prompt: data.prompt || "",
+                    datapoints_count: data.datapoints_count || 0,
+                    status: computedStatus,
+                    last_active: data.last_active ? new Date(data.last_active).toLocaleDateString() : new Date(data.created_on).toLocaleDateString(),
+                    icon: data.icon || "📊",
+                    created_on: new Date(data.created_on).toISOString().split("T")[0],
+                    tags: data.tags || [],
+                    csv_link: data.csv_link || ""
+                };
+
+                setProject(proj);
+                setMeta({ name: proj.title, description: proj.prompt, status: proj.status, tags: proj.tags });
+
+                // Fetch and parse CSV securely using Signed URL endpoint
+                if (proj.csv_link) {
+                    try {
+                        const dlRes = await fetch(`http://localhost:8000/projects/${proj.uuid}/download_url`, {
+                            headers: { "Authorization": `Bearer ${token}` }
+                        });
+                        if (dlRes.ok) {
+                            const { download_url } = await dlRes.json();
+                            Papa.parse(download_url, {
+                                download: true,
+                                header: true,
+                                skipEmptyLines: true,
+                                complete: (results) => {
+                                    if (results.meta.fields) {
+                                        const dynamicCols = results.meta.fields.map(field => ({
+                                            key: field,
+                                            label: field,
+                                            w: 130, // Default width
+                                            editable: true,
+                                            right: results.data[0] && !isNaN(Number((results.data[0] as any)[field])) // align right if first row value is a number
+                                        }));
+                                        setCols(dynamicCols);
+                                    }
+
+                                    const parsedRows = results.data.map((row: any, i) => {
+                                        const newRow: DataRow = { id: String(i + 1) };
+                                        Object.keys(row).forEach(k => { newRow[k] = String(row[k]); });
+                                        return newRow;
+                                    });
+                                    setRows(parsedRows);
+                                }
+                            });
+                        } else {
+                            console.error("Failed to generate secure download URL");
+                        }
+                    } catch (e) {
+                        console.error("Failed fetching secure download URL", e);
+                    }
+                }
+            } catch (err) {
+                console.error("Error fetching project:", err);
+            } finally {
+                setIsLoading(false);
+            }
+        };
+        fetchProjectAndData();
+    }, [id]);
 
     // Sidebar
     const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -225,22 +397,17 @@ const EditProjectPage = () => {
         window.addEventListener("mouseup", onUp);
     };
 
-    // Meta
-    const [meta, setMeta] = useState({ name: project.name, description: project.description, status: project.status as ProjectStatus, uptime: project.uptime, tags: project.tags });
+    // Meta additions
     const [tagInput, setTagInput] = useState("");
     const [saved, setSaved] = useState(false);
 
     // Table
-    const [rows, setRows] = useState<DataRow[]>(() => generateRows(50));
     const [activeCell, setActiveCell] = useState<{ row: number; col: number } | null>(null);
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [search, setSearch] = useState("");
     const [sortCol, setSortCol] = useState<keyof DataRow | null>(null);
     const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
     const [highlightIds, setHighlightIds] = useState<Set<string>>(new Set());
-    const [showGenModal, setShowGenModal] = useState(false);
-    const [genLoading, setGenLoading] = useState(false);
-
     // Drag-select state
     const dragStart = useRef<number | null>(null);
     const isDragging = useRef(false);
@@ -262,12 +429,12 @@ const EditProjectPage = () => {
         return list;
     })();
 
-    const updateCell = useCallback((rowId: string, col: keyof DataRow, val: string) => { setRows(p => p.map(r => r.id === rowId ? { ...r, [col]: val } : r)); }, []);
+    const updateCell = useCallback((rowId: string, col: keyof DataRow, val: string) => { setIsDirty(true); setRows(p => p.map(r => r.id === rowId ? { ...r, [col]: val } : r)); }, []);
 
     const navCell = (dir: "up" | "down" | "left" | "right" | "enter" | "escape") => {
         if (!activeCell) return;
         const { row, col } = activeCell;
-        const R = displayed.length, C = COLS.length;
+        const R = displayed.length, C = cols.length;
         if (dir === "down" || dir === "enter") setActiveCell({ row: Math.min(row + 1, R - 1), col });
         else if (dir === "up") setActiveCell({ row: Math.max(row - 1, 0), col });
         else if (dir === "right") setActiveCell({ row, col: Math.min(col + 1, C - 1) });
@@ -382,7 +549,7 @@ const EditProjectPage = () => {
                 if (!rowId) return;
                 const ri = next.findIndex(r => r.id === rowId);
                 if (ri === -1) return;
-                const col = COLS[sc].key;
+                const col = cols[sc].key;
                 const offset = dispIdx - sr;
                 const fillVal = isNum
                     ? (num + offset).toFixed(sv.includes(".") ? (sv.split(".")[1]?.length ?? 2) : 0)
@@ -391,36 +558,129 @@ const EditProjectPage = () => {
             });
             return next;
         });
+        setIsDirty(true);
         setFillConfirm(null);
     };
 
-    const handleGenerate = (prompt: string, loc: string, sm: number) => {
+    const [showGenModal, setShowGenModal] = useState(false);
+    const [genLoading, setGenLoading] = useState(false);
+    const [genPrompt, setGenPrompt] = useState("");
+    const [genLocation, setGenLocation] = useState("");
+    const [genSmoothing, setGenSmoothing] = useState(1.0);
+
+    const handleGenerate = async () => {
+        if (!project || selectedIds.size < 2) return;
+        // Get selected rows sorted by their display order
+        const selectedRows = rows.filter(r => selectedIds.has(r.id));
+        if (selectedRows.length < 2) return;
         setGenLoading(true);
-        setTimeout(() => {
-            void prompt;
-            setRows(p => p.map(r => {
-                if (!selectedIds.has(r.id)) return r;
-                const v = 1 / Math.max(sm, 0.1);
-                return { ...r, temperature: (80 + Math.random() * 8 + (Math.random() - .5) * 4 * v).toFixed(2), humidity: (74 + Math.random() * 10 + (Math.random() - .5) * 6 * v).toFixed(1), location: loc };
-            }));
-            setHighlightIds(new Set(selectedIds));
-            setTimeout(() => setHighlightIds(new Set()), 2200);
+        try {
+            const token = localStorage.getItem("token");
+            const startRow = selectedRows[0];
+            const endRow = selectedRows[selectedRows.length - 1];
+
+            // Build start/end datetime strings from Date + Time columns
+            const startDate = `${startRow["Date"] ?? ""} ${startRow["Time"] ?? ""}`.trim();
+            const endDate = `${endRow["Date"] ?? ""} ${endRow["Time"] ?? ""}`.trim();
+
+            // Infer time_interval from two consecutive rows if possible
+            let timeInterval = "30s";
+            if (selectedRows.length >= 2) {
+                const t1 = new Date(`${selectedRows[0]["Date"]} ${selectedRows[0]["Time"]}`);
+                const t2 = new Date(`${selectedRows[1]["Date"]} ${selectedRows[1]["Time"]}`);
+                const diffSec = Math.abs((t2.getTime() - t1.getTime()) / 1000);
+                if (!isNaN(diffSec) && diffSec > 0) timeInterval = `${diffSec}s`;
+            }
+
+            const body = {
+                start_date: startDate,
+                end_date: endDate,
+                time_interval: timeInterval,
+                location: genLocation || "auto",
+                start_temp: parseFloat(startRow["Temperature(F)"] ?? "0"),
+                start_hum: parseFloat(startRow["Humidity(%)"] ?? "50"),
+                end_temp: parseFloat(endRow["Temperature(F)"] ?? "0"),
+                end_hum: parseFloat(endRow["Humidity(%)"] ?? "50"),
+                smoothing_coefficient: genSmoothing,
+                prompt: genPrompt || project.prompt,
+            };
+
+            const res = await fetch("http://localhost:8000/modify", {
+                method: "POST",
+                headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            });
+            if (res.ok) {
+                const csvText = await res.text();
+                Papa.parse(csvText, {
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: (results) => {
+                        const newRows = results.data.map((row: any, i) => {
+                            const nr: DataRow = { id: String(Date.now() + i) };
+                            Object.keys(row).forEach(k => { nr[k] = String(row[k]); });
+                            return nr;
+                        });
+                        // Replace selected rows with generated ones (inserted at same position)
+                        setRows(prev => {
+                            const firstSelIdx = prev.findIndex(r => selectedIds.has(r.id));
+                            const next = prev.filter(r => !selectedIds.has(r.id));
+                            next.splice(firstSelIdx, 0, ...newRows);
+                            return next;
+                        });
+                        setIsDirty(true);
+                        setSelectedIds(new Set());
+                    }
+                });
+            } else {
+                const errText = await res.text();
+                console.error("Generation failed:", errText);
+            }
+        } catch (e) {
+            console.error("Generation failed", e);
+        } finally {
             setGenLoading(false);
             setShowGenModal(false);
-            setSelectedIds(new Set());
-        }, 1800 + Math.random() * 1200);
+        }
     };
 
     const addRow = () => {
-        const last = rows[rows.length - 1];
-        setRows(p => [...p, { id: String(Date.now()), date: last?.date ?? new Date().toLocaleDateString("en-GB"), time: new Date().toLocaleTimeString("en-GB"), temperature: (80 + Math.random() * 5).toFixed(2), humidity: (75 + Math.random() * 5).toFixed(1), location: last?.location ?? "Rainforest" }]);
+        setIsDirty(true);
+        setRows(p => {
+            // Create a blank row based on cols
+            const newRow: DataRow = { id: String(Date.now()) };
+            cols.forEach(c => newRow[c.key] = "");
+            return [...p, newRow];
+        });
     };
-    const deleteSelected = () => { setRows(p => p.filter(r => !selectedIds.has(r.id))); setSelectedIds(new Set()); setActiveCell(null); };
+
+    const deleteSelected = () => { setIsDirty(true); setRows(p => p.filter(r => !selectedIds.has(r.id))); setSelectedIds(new Set()); setActiveCell(null); };
     const addTag = () => { const t = tagInput.trim().toLowerCase(); if (t && !meta.tags.includes(t)) setMeta(m => ({ ...m, tags: [...m.tags, t] })); setTagInput(""); };
-    const defLoc = (() => { const locs = rows.filter(r => selectedIds.has(r.id)).map(r => r.location); if (!locs.length) return LOCATIONS[0]; const f: Record<string, number> = {}; locs.forEach(l => { f[l] = (f[l] ?? 0) + 1; }); return Object.entries(f).sort((a, b) => b[1] - a[1])[0][0]; })();
-    const canGen = selectedIds.size > 5;
-    const avgTemp = rows.length ? (rows.reduce((s, r) => s + Number(r.temperature), 0) / rows.length).toFixed(2) : "—";
-    const avgHum = rows.length ? (rows.reduce((s, r) => s + Number(r.humidity), 0) / rows.length).toFixed(1) : "—";
+
+    // Fallbacks if data empty
+    const canGen = selectedIds.size >= 5;
+
+    if (isLoading) {
+        return (
+            <div className="h-screen flex flex-col items-center justify-center bg-background text-foreground">
+                <AppHeader />
+                <div className="flex animate-pulse flex-col items-center gap-4">
+                    <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                    <p className="text-sm text-muted-foreground">Loading project data...</p>
+                </div>
+            </div>
+        );
+    }
+
+    if (!project) {
+        return (
+            <div className="h-screen flex flex-col items-center justify-center bg-background text-foreground">
+                <AppHeader />
+                <p className="text-sm text-muted-foreground">Project not found.</p>
+                <Link to="/projects" className="mt-4 text-primary hover:underline">Return to Projects</Link>
+            </div>
+        );
+    }
 
     return (
         <div className="h-screen flex flex-col overflow-hidden bg-background">
@@ -441,8 +701,8 @@ const EditProjectPage = () => {
                         <div>
                             <div className="flex items-center gap-2 mb-1">
                                 <span className="text-2xl">{project.icon}</span>
-                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${s.badge}`}>
-                                    <span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full ${s.dot}`} />
+                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${STATUS_STYLES[project.status].badge}`}>
+                                    <span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full ${STATUS_STYLES[project.status].dot}`} />
                                     {project.status}
                                 </span>
                             </div>
@@ -473,17 +733,7 @@ const EditProjectPage = () => {
                             </select>
                         </div>
 
-                        {/* Uptime */}
-                        <div>
-                            <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-                                Uptime
-                                <span className={`font-bold text-xs ${meta.uptime >= 95 ? "text-emerald-400" : meta.uptime >= 80 ? "text-amber-400" : "text-red-400"}`}>{meta.uptime.toFixed(1)}%</span>
-                            </label>
-                            <input type="range" min={0} max={100} step={0.1} value={meta.uptime} onChange={e => setMeta(m => ({ ...m, uptime: Number(e.target.value) }))} className="w-full accent-primary mt-1" />
-                            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                                <div className={`h-full rounded-full ${meta.uptime >= 95 ? "bg-emerald-400" : meta.uptime >= 80 ? "bg-amber-400" : "bg-red-400"}`} style={{ width: `${meta.uptime}%` }} />
-                            </div>
-                        </div>
+                        {/* No uptime for dynamic proj */}
 
                         {/* Tags */}
                         <div>
@@ -511,9 +761,6 @@ const EditProjectPage = () => {
                             <div className="mt-2 space-y-2">
                                 {[
                                     { label: "Total Rows", value: String(rows.length), color: "text-primary" },
-                                    { label: "Avg Temp", value: `${avgTemp}°`, color: "text-amber-400" },
-                                    { label: "Avg Humidity", value: `${avgHum}%`, color: "text-sky-400" },
-                                    { label: "High-temp Rows", value: String(rows.filter(r => Number(r.temperature) >= 83).length), color: "text-rose-400" },
                                 ].map(st => (
                                     <div key={st.label} className="flex items-center justify-between rounded-lg bg-background/40 px-3 py-2">
                                         <span className="text-xs text-muted-foreground">{st.label}</span>
@@ -524,7 +771,7 @@ const EditProjectPage = () => {
                         </div>
 
                         {/* Created at */}
-                        <p className="text-[10px] text-muted-foreground">Created: <span className="text-foreground">{project.createdAt}</span></p>
+                        <p className="text-[10px] text-muted-foreground">Created: <span className="text-foreground">{project.created_on}</span></p>
                     </div>
 
                     {/* Sidebar save button */}
@@ -582,6 +829,26 @@ const EditProjectPage = () => {
                         )}
 
                         <div className="ml-auto flex items-center gap-2 flex-wrap">
+                            {/* View Analytics */}
+                            <button onClick={() => window.open(`/projects/${project?.uuid}/analytics`, '_blank')}
+                                className="flex items-center gap-1.5 rounded-xl border border-primary/40 bg-primary/10 px-4 py-1.5 text-sm font-semibold text-primary transition-all hover:bg-primary/20 hover:border-primary">
+                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+                                View Analytics
+                            </button>
+
+                            {/* Download CSV */}
+                            <button onClick={handleDownloadCSV} disabled={rows.length === 0}
+                                className="flex items-center gap-1.5 rounded-xl border border-border/60 bg-card px-4 py-1.5 text-sm font-semibold transition-all hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed">
+                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                                Download CSV
+                            </button>
+
+                            {/* Save Changes */}
+                            <button onClick={handleSaveCSV} disabled={isSaving || !isDirty}
+                                className={`flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-sm font-semibold transition-all ${isDirty && !isSaving ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/50 hover:bg-emerald-500/20 shadow-[0_0_15px_-3px_rgba(16,185,129,0.3)]" : "bg-card border border-border/60 text-muted-foreground opacity-50 cursor-not-allowed"}`}>
+                                {isSaving ? <><div className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-500/50 border-t-emerald-500" />Saving…</> : <><svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>{isDirty ? 'Save Changes' : 'Saved'}</>}
+                            </button>
+
                             {/* Generate Selected */}
                             {canGen && (
                                 <button onClick={() => setShowGenModal(true)}
@@ -604,15 +871,7 @@ const EditProjectPage = () => {
 
                             <div className="h-5 w-px bg-border/60 flex-shrink-0" />
 
-                            {/* View Analytics */}
-                            <button
-                                onClick={() => window.open(`/projects/${project.id}/analytics`, "_blank")}
-                                className="flex items-center gap-2 rounded-xl border border-sky-400/40 bg-sky-400/10 px-3 py-1.5 text-sm font-medium text-sky-400 hover:bg-sky-400/20 transition-colors"
-                            >
-                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
-                                View Analytics
-                                <svg className="h-3 w-3 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
-                            </button>
+                            {/* View Analytics - hidden as backend stats dynamic now */}
                         </div>
                     </div>
 
@@ -625,11 +884,11 @@ const EditProjectPage = () => {
 
                     {/* TABLE — fills all remaining height */}
                     <div className="flex-1 overflow-auto relative" style={{ userSelect: "none" }}>
-                        <table className="w-full border-collapse text-sm" style={{ tableLayout: "fixed", minWidth: COLS.reduce((s, c) => s + c.w, 80) }}>
+                        <table className="w-full border-collapse text-sm" style={{ tableLayout: "fixed", minWidth: cols.reduce((s, c) => s + c.w, 80) }}>
                             <colgroup>
                                 <col style={{ width: 40 }} />{/* checkbox */}
                                 <col style={{ width: 40 }} />{/* # */}
-                                {COLS.map(c => <col key={c.key} style={{ width: c.w }} />)}
+                                {cols.map(c => <col key={c.key} style={{ width: c.w }} />)}
                             </colgroup>
 
                             <thead className="sticky top-0 z-20">
@@ -640,9 +899,9 @@ const EditProjectPage = () => {
                                             className="accent-primary cursor-pointer h-3.5 w-3.5" />
                                     </th>
                                     <th className="border-r border-border/40 px-2 py-3 text-center text-[11px] font-medium text-muted-foreground/50 select-none">#</th>
-                                    {COLS.map((col, ci) => (
+                                    {cols.map((col, ci) => (
                                         <th key={col.key} onClick={() => { if (sortCol === col.key) setSortDir(d => d === "asc" ? "desc" : "asc"); else { setSortCol(col.key); setSortDir("asc"); } }}
-                                            className={`border-r border-border/40 px-3 py-3 text-left text-xs font-semibold text-muted-foreground cursor-pointer select-none hover:bg-muted/50 transition-colors ${ci === COLS.length - 1 ? "border-r-0" : ""}`}>
+                                            className={`border-r border-border/40 px-3 py-3 text-left text-xs font-semibold text-muted-foreground cursor-pointer select-none hover:bg-muted/50 transition-colors ${ci === cols.length - 1 ? "border-r-0" : ""}`}>
                                             <span className="flex items-center gap-1">
                                                 {col.label}
                                                 {sortCol === col.key && <svg className="h-3 w-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={sortDir === "asc" ? "M5 15l7-7 7 7" : "M19 9l-7 7-7-7"} /></svg>}
@@ -654,7 +913,7 @@ const EditProjectPage = () => {
 
                             <tbody>
                                 {displayed.length === 0
-                                    ? <tr><td colSpan={COLS.length + 2} className="py-20 text-center text-sm text-muted-foreground">No rows match your search.</td></tr>
+                                    ? <tr><td colSpan={cols.length + 2} className="py-20 text-center text-sm text-muted-foreground">No rows match your search.</td></tr>
                                     : displayed.map((row, ri) => {
                                         const isSel = selectedIds.has(row.id);
                                         const isFlash = highlightIds.has(row.id);
@@ -667,15 +926,15 @@ const EditProjectPage = () => {
                                                     hover:bg-primary/5
                                                 `}>
                                                 <td className="border-r border-border/20 px-3 py-0 text-center h-10">
-                                                    <input type="checkbox" checked={isSel} onChange={e => { const n = new Set(selectedIds); e.target.checked ? n.add(row.id) : n.delete(row.id); setSelectedIds(n); }}
+                                                    <input type="checkbox" checked={isSel} onChange={e => { const n = new Set(selectedIds); if (e.target.checked) { n.add(row.id); } else { n.delete(row.id); } setSelectedIds(n); }}
                                                         className="accent-primary cursor-pointer h-3.5 w-3.5" />
                                                 </td>
                                                 <td className="border-r border-border/20 px-2 py-0 text-center text-[11px] text-muted-foreground/50 select-none h-10">{ri + 1}</td>
-                                                {COLS.map((col, ci) => {
+                                                {cols.map((col, ci) => {
                                                     const isCellAct = activeCell?.row === ri && activeCell?.col === ci;
                                                     const isFillPreview = fillDrag !== null && fillDrag.previewRows.has(ri) && fillDrag.srcCol === ci && ri !== fillDrag.srcRow;
                                                     return (
-                                                        <td key={col.key} className={`border-r border-border/20 p-0 h-10 ${ci === COLS.length - 1 ? "border-r-0" : ""} ${isFillPreview ? "bg-primary/20 outline outline-1 outline-primary/50" : ""}`}>
+                                                        <td key={col.key} className={`border-r border-border/20 p-0 h-10 ${ci === cols.length - 1 ? "border-r-0" : ""} ${isFillPreview ? "bg-primary/20 outline outline-1 outline-primary/50" : ""}`}>
                                                             <Cell value={String(row[col.key])} editable={col.editable} right={col.right}
                                                                 isActive={isCellAct}
                                                                 onActivate={() => setActiveCell({ row: ri, col: ci })}
@@ -691,7 +950,7 @@ const EditProjectPage = () => {
                                 }
                                 {/* Add-row footer */}
                                 <tr className="border-t border-border/30">
-                                    <td colSpan={COLS.length + 2} className="px-4 py-2.5">
+                                    <td colSpan={cols.length + 2} className="px-4 py-2.5">
                                         <button onClick={addRow} className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary transition-colors">
                                             <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>Add row
                                         </button>
@@ -705,10 +964,10 @@ const EditProjectPage = () => {
                     <div className="flex items-center gap-4 border-t border-border/40 bg-card/40 px-4 py-1.5 text-[11px] text-muted-foreground flex-shrink-0">
                         <span><span className="text-foreground font-medium">{displayed.length}</span> rows</span>
                         <span className="h-3 w-px bg-border" />
-                        <span><span className="text-foreground font-medium">{COLS.length}</span> columns</span>
+                        <span><span className="text-foreground font-medium">{cols.length}</span> columns</span>
                         {selectedIds.size > 0 && <><span className="h-3 w-px bg-border" /><span><span className={`font-medium ${canGen ? "text-primary" : "text-foreground"}`}>{selectedIds.size}</span> selected{canGen && <span className="text-primary ml-1">✓ ready to generate</span>}</span></>}
                         {activeCell && <><span className="h-3 w-px bg-border" /><span>Cell <span className="font-mono text-foreground">{String.fromCharCode(65 + activeCell.col)}{activeCell.row + 1}</span></span></>}
-                        <span className="ml-auto">Last saved: <span className="text-foreground">{saved ? "just now" : project.lastActivity}</span></span>
+                        <span className="ml-auto">Last saved: <span className="text-foreground">{saved ? "just now" : project.last_active}</span></span>
                     </div>
                 </main>
             </div>
@@ -716,7 +975,7 @@ const EditProjectPage = () => {
             {/* Fill Confirm Modal */}
             {fillConfirm && (() => {
                 const { srcCol, srcValue, indices } = fillConfirm;
-                const colLabel = COLS[srcCol]?.label ?? "column";
+                const colLabel = cols[srcCol]?.label ?? "column";
                 const fillCount = indices.length - 1; // exclude source row
                 const num = Number(srcValue);
                 const isNum = !isNaN(num) && srcValue.trim() !== "";
@@ -748,10 +1007,92 @@ const EditProjectPage = () => {
                 );
             })()}
 
+            {/* Unsaved Changes Blocker Modal */}
+            {blocker.state === "blocked" && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center px-4">
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => blocker.reset()} />
+                    <div className="relative w-full max-w-sm rounded-2xl border border-border/70 bg-card shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+                        <div className="h-0.5 w-full bg-amber-500" />
+                        <div className="px-6 py-5">
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="h-9 w-9 flex items-center justify-center rounded-xl bg-amber-500/15">
+                                    <svg className="h-5 w-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                                </div>
+                                <div>
+                                    <h2 className="text-base font-semibold text-foreground">Unsaved Changes</h2>
+                                </div>
+                            </div>
+                            <p className="text-sm text-muted-foreground ml-12">You have unsaved edits in this dataset. Are you sure you want to leave without saving?</p>
+                            <div className="mt-6 flex gap-2">
+                                <button onClick={() => blocker.reset()}
+                                    className="flex-1 rounded-xl border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors">Go Back</button>
+                                <button onClick={() => blocker.proceed()}
+                                    className="flex-1 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-2 text-sm font-semibold text-destructive hover:bg-destructive/20 transition-all">Discard Changes</button>
+                                <button onClick={handleSaveCSV} disabled={isSaving}
+                                    className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-4 py-2 text-sm font-semibold text-emerald-500 hover:bg-emerald-500/20 transition-all disabled:opacity-50">
+                                    {isSaving ? <><div className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" /></> : "Save & Leave"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Generate Modal */}
-            {showGenModal && <GenerateModal count={selectedIds.size} defLoc={defLoc} onGenerate={handleGenerate} onClose={() => setShowGenModal(false)} loading={genLoading} />}
+            {showGenModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowGenModal(false)} />
+                    <div className="relative w-full max-w-md rounded-2xl border border-border/70 bg-card shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+                        <div className="h-0.5 w-full bg-gradient-to-r from-primary via-accent to-primary" />
+                        <div className="px-6 py-5">
+                            <div className="flex items-center gap-3 mb-4">
+                                <div className="h-9 w-9 flex items-center justify-center rounded-xl bg-primary/15">
+                                    <svg className="h-5 w-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                                </div>
+                                <div>
+                                    <h2 className="text-base font-semibold text-foreground">Generate Selected Rows</h2>
+                                    <p className="text-xs text-muted-foreground">{selectedIds.size} rows selected · AI will regenerate them</p>
+                                </div>
+                            </div>
+                            <div className="space-y-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-muted-foreground mb-1.5">Prompt <span className="opacity-60">(optional - uses project prompt if blank)</span></label>
+                                    <textarea value={genPrompt} onChange={e => setGenPrompt(e.target.value)}
+                                        placeholder={project?.prompt || "Describe what data to generate…"}
+                                        rows={2}
+                                        className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20 resize-none" />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-muted-foreground mb-1">Location <span className="opacity-60">(optional)</span></label>
+                                    <input value={genLocation} onChange={e => setGenLocation(e.target.value)}
+                                        placeholder="e.g. Chennai, Mumbai…"
+                                        className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20" />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-muted-foreground mb-1">
+                                        Smoothing Coefficient <span className="opacity-60">· {genSmoothing.toFixed(1)}</span>
+                                    </label>
+                                    <p className="text-[10px] text-muted-foreground mb-1.5">1.0 = linear transition · &gt;1 = ease-in-out curve · &lt;1 = sharp transition</p>
+                                    <input type="range" min={0.1} max={5} step={0.1} value={genSmoothing}
+                                        onChange={e => setGenSmoothing(parseFloat(e.target.value))}
+                                        className="w-full accent-primary cursor-pointer" />
+                                    <div className="flex justify-between text-[10px] text-muted-foreground mt-0.5">
+                                        <span>0.1 (sharp)</span><span>1.0 (linear)</span><span>5.0 (smooth)</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="mt-5 flex gap-2">
+                                <button onClick={() => setShowGenModal(false)}
+                                    className="flex-1 rounded-xl border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors">Cancel</button>
+                                <button onClick={handleGenerate} disabled={genLoading}
+                                    className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-accent px-4 py-2 text-sm font-semibold text-white hover:brightness-110 transition-all disabled:opacity-50">
+                                    {genLoading ? <><div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />Generating…</> : <>Generate</>}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
-
-export default EditProjectPage;

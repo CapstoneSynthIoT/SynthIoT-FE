@@ -2,16 +2,76 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Header from "@/components/Header";
 import logo from "@/assets/logo.png";
-import logoText from "@/assets/Screenshot_2026-02-11_150622-removebg-preview.png";
+import { useToast } from "@/hooks/use-toast";
 
 const SignIn = () => {
     const navigate = useNavigate();
+    const { toast } = useToast();
     const [showPassword, setShowPassword] = useState(false);
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    const [isLoading, setIsLoading] = useState(false);
 
-    const handleSignIn = (e: React.FormEvent) => {
+    const handleSignIn = async (e: React.FormEvent) => {
         e.preventDefault();
-        // TODO: authenticate with backend
-        navigate("/home");
+
+        try {
+            setIsLoading(true);
+
+            // 1. Authenticate and get token
+            const loginResponse = await fetch("http://localhost:8000/auth/signin", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email, password }),
+            });
+
+            if (!loginResponse.ok) {
+                const errorData = await loginResponse.json();
+                throw new Error(errorData.detail || "Invalid email or password");
+            }
+
+            const tokenData = await loginResponse.json();
+            const accessToken = tokenData.access_token;
+
+            // Save token immediately
+            localStorage.setItem("token", accessToken);
+
+            // 2. Fetch complete user profile
+            const userResponse = await fetch("http://localhost:8000/auth/me", {
+                method: "GET",
+                headers: {
+                    "Authorization": `Bearer ${accessToken}`,
+                    "Content-Type": "application/json"
+                }
+            });
+
+            if (!userResponse.ok) {
+                // If fetching profile fails, we should probably clear the token and fail the login
+                localStorage.removeItem("token");
+                throw new Error("Failed to fetch user profile");
+            }
+
+            const userData = await userResponse.json();
+
+            // Save user profile to local storage
+            localStorage.setItem("user", JSON.stringify(userData));
+
+            toast({
+                title: "Welcome Back!",
+                description: `Successfully signed in as ${userData.name || 'User'}.`,
+            });
+
+            navigate("/home");
+
+        } catch (error: any) {
+            toast({
+                title: "Sign In Failed",
+                description: error.message,
+                variant: "destructive",
+            });
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     return (
@@ -51,8 +111,11 @@ const SignIn = () => {
                                 <input
                                     type="email"
                                     id="email"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
                                     className="w-full rounded-lg border border-input bg-background px-4 py-3 text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                                     placeholder="you@example.com"
+                                    required
                                 />
                             </div>
 
@@ -65,8 +128,11 @@ const SignIn = () => {
                                     <input
                                         type={showPassword ? "text" : "password"}
                                         id="password"
+                                        value={password}
+                                        onChange={(e) => setPassword(e.target.value)}
                                         className="w-full rounded-lg border border-input bg-background px-4 py-3 pr-12 text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                                         placeholder="••••••••"
+                                        required
                                     />
                                     <button
                                         type="button"
@@ -97,9 +163,16 @@ const SignIn = () => {
                             {/* Sign in button */}
                             <button
                                 type="submit"
-                                className="w-full rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary"
+                                disabled={isLoading}
+                                className="w-full rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
                             >
-                                Sign In
+                                {isLoading && (
+                                    <svg className="animate-spin -ml-1 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                )}
+                                {isLoading ? "Signing In..." : "Sign In"}
                             </button>
                         </form>
 
