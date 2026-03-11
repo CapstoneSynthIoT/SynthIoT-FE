@@ -19,6 +19,8 @@ const SignUp = () => {
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [isPasswordFocused, setIsPasswordFocused] = useState(false);
     const [phoneError, setPhoneError] = useState("");
+    const [verificationToken, setVerificationToken] = useState("");
+    const [isLoading, setIsLoading] = useState(false);
 
     // Country codes list
     const countryCodes = [
@@ -91,8 +93,8 @@ const SignUp = () => {
         hasNumber: /[0-9]/.test(password),
     };
 
-    const handleSendCode = (e: React.FormEvent) => {
-        e.preventDefault();
+    const handleSendCode = async (e: React.FormEvent) => {
+        if (e && e.preventDefault) e.preventDefault();
         // Validate phone length before proceeding
         const digits = phone.replace(/\D/g, "");
         const rule = phoneDigitRules[countryCode];
@@ -100,17 +102,71 @@ const SignUp = () => {
             setPhoneError(`${rule.label} phone numbers must be exactly ${rule.digits} digits.`);
             return;
         }
-        // TODO: Send verification code to email
-        setStep(2);
+
+        try {
+            setIsLoading(true);
+            const response = await fetch(`${import.meta.env.VITE_API_URL}/auth/request-otp`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email }),
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.detail || "Failed to send verification code");
+            }
+
+            toast({
+                title: "Code Sent",
+                description: `Verification code sent to ${email}`,
+            });
+            setStep(2);
+        } catch (error: any) {
+            toast({
+                title: "Error",
+                description: error.message,
+                variant: "destructive",
+            });
+        } finally {
+            setIsLoading(false);
+        }
     };
 
-    const handleVerifyCode = (e: React.FormEvent) => {
+    const handleVerifyCode = async (e: React.FormEvent) => {
         e.preventDefault();
-        // TODO: Verify code
-        setStep(3);
+
+        try {
+            setIsLoading(true);
+            const response = await fetch(`${import.meta.env.VITE_API_URL}/auth/verify-otp`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email, otp: verificationCode }),
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.detail || "Invalid or expired OTP");
+            }
+
+            const data = await response.json();
+            setVerificationToken(data.verification_token);
+            toast({
+                title: "Email Verified",
+                description: data.message || "Your email has been verified successfully.",
+            });
+            setStep(3);
+        } catch (error: any) {
+            toast({
+                title: "Verification Failed",
+                description: error.message,
+                variant: "destructive",
+            });
+        } finally {
+            setIsLoading(false);
+        }
     };
 
-    const handleCreateAccount = (e: React.FormEvent) => {
+    const handleCreateAccount = async (e: React.FormEvent) => {
         e.preventDefault();
 
         // Validate password requirements
@@ -133,17 +189,42 @@ const SignUp = () => {
             return;
         }
 
-        // TODO: Create account
-        console.log("Account created", { name, email, phone: `${countryCode} ${phone}`, password });
+        try {
+            setIsLoading(true);
+            const response = await fetch(`${import.meta.env.VITE_API_URL}/auth/signup`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name,
+                    email,
+                    password,
+                    verification_token: verificationToken,
+                    phone_num: `${countryCode} ${phone}`,
+                }),
+            });
 
-        // Show success toast
-        toast({
-            title: "Account created successfully!",
-            description: "Please sign in to continue using SynthIoT.",
-        });
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.detail || "Failed to create account");
+            }
 
-        // Navigate to sign-in page
-        navigate("/signin");
+            // Show success toast
+            toast({
+                title: "Account created successfully!",
+                description: "Please sign in to continue using SynthIoT.",
+            });
+
+            // Navigate to sign-in page
+            navigate("/signin");
+        } catch (error: any) {
+            toast({
+                title: "Signup Failed",
+                description: error.message,
+                variant: "destructive",
+            });
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     return (
@@ -264,9 +345,16 @@ const SignUp = () => {
 
                                 <button
                                     type="submit"
-                                    className="w-full rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary"
+                                    disabled={isLoading}
+                                    className="w-full rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
                                 >
-                                    Send Verification Code
+                                    {isLoading && (
+                                        <svg className="animate-spin -ml-1 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                        </svg>
+                                    )}
+                                    {isLoading ? "Sending..." : "Send Verification Code"}
                                 </button>
                             </form>
                         )}
@@ -293,8 +381,9 @@ const SignUp = () => {
                                 <div className="flex justify-center">
                                     <button
                                         type="button"
-                                        onClick={() => console.log("Resend code")}
-                                        className="text-sm font-medium text-primary transition-colors hover:text-primary/80"
+                                        onClick={(e) => handleSendCode(e as any)}
+                                        disabled={isLoading}
+                                        className="text-sm font-medium text-primary transition-colors hover:text-primary/80 disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         Resend Code
                                     </button>
@@ -304,15 +393,23 @@ const SignUp = () => {
                                     <button
                                         type="button"
                                         onClick={() => setStep(1)}
-                                        className="flex-1 rounded-xl border border-border px-8 py-3.5 text-base font-semibold text-foreground transition-colors hover:bg-muted"
+                                        disabled={isLoading}
+                                        className="flex-1 rounded-xl border border-border px-8 py-3.5 text-base font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         Back
                                     </button>
                                     <button
                                         type="submit"
-                                        className="flex-1 rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary"
+                                        disabled={isLoading}
+                                        className="flex-1 rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
                                     >
-                                        Verify
+                                        {isLoading && (
+                                            <svg className="animate-spin -ml-1 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                            </svg>
+                                        )}
+                                        {isLoading ? "Verifying..." : "Verify"}
                                     </button>
                                 </div>
                             </form>
@@ -444,15 +541,23 @@ const SignUp = () => {
                                     <button
                                         type="button"
                                         onClick={() => setStep(2)}
-                                        className="flex-1 rounded-xl border border-border px-8 py-3.5 text-base font-semibold text-foreground transition-colors hover:bg-muted"
+                                        disabled={isLoading}
+                                        className="flex-1 rounded-xl border border-border px-8 py-3.5 text-base font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         Back
                                     </button>
                                     <button
                                         type="submit"
-                                        className="flex-1 rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary"
+                                        disabled={isLoading}
+                                        className="flex-1 rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
                                     >
-                                        Create Account
+                                        {isLoading && (
+                                            <svg className="animate-spin -ml-1 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                            </svg>
+                                        )}
+                                        {isLoading ? "Creating..." : "Create Account"}
                                     </button>
                                 </div>
                             </form>

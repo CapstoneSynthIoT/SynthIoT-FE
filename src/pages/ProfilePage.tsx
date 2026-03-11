@@ -1,58 +1,26 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import logo from "@/assets/logo.png";
 import logoText from "@/assets/Screenshot_2026-02-11_150622-removebg-preview.png";
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
+// ─── Sub-components ──────────────────────────────────────────────────────────
 
-const INITIAL_USER = {
-    name: "Alex Johnson",
-    email: "alex.johnson@synthiot.com",
-    phone: "+1 (555) 021-4832",
-    role: "IoT Engineer",
-    bio: "Passionate about connecting the physical world to the digital one. Building smarter environments through sensor networks and real-time analytics.",
-    location: "San Francisco, CA",
-    timezone: "America/Los_Angeles",
-    avatarInitials: "AJ",
-    joinedDate: "January 2025",
-    lastLogin: "Today at 6:38 PM",
-};
-
-const ACCOUNT_STATS = [
-    { label: "Projects", value: "5" },
-    { label: "Devices", value: "147" },
-    { label: "Data Points", value: "295k" },
-    { label: "Alerts Sent", value: "38" },
-];
-
-// ─── Shared Header ────────────────────────────────────────────────────────────
-
-const MOCK_USER_HEADER = {
-    name: "Alex Johnson",
-    email: "alex.johnson@synthiot.com",
-    avatarInitials: "AJ",
-};
-
-function AppHeader() {
+function ProfileHeader({ user }: { user: { name: string; email: string; avatarInitials: string } }) {
     const [menuOpen, setMenuOpen] = useState(false);
-    const user = MOCK_USER_HEADER;
 
     return (
         <header className="fixed top-0 left-0 right-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-xl">
             <div className="container mx-auto flex h-20 items-center justify-between px-6">
+                {/* Logo */}
                 <Link to="/" className="flex items-center cursor-pointer">
                     <img src={logo} alt="SynthIoT S Logo" className="h-16 w-16" />
                     <img src={logoText} alt="ynthiot text" className="h-12 -ml-5 relative top-2" />
                 </Link>
 
+                {/* Right side */}
                 <div className="flex items-center gap-4">
-                    <button className="relative rounded-xl p-2.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                        <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                        </svg>
-                        <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary" />
-                    </button>
 
+                    {/* Avatar + menu */}
                     <div className="relative">
                         <button
                             onClick={() => setMenuOpen(!menuOpen)}
@@ -68,25 +36,38 @@ function AppHeader() {
                         </button>
 
                         {menuOpen && (
-                            <div className="absolute right-0 mt-2 w-52 rounded-xl border border-border/60 bg-card shadow-2xl overflow-hidden">
+                            <div className="absolute right-0 mt-2 w-52 rounded-xl border border-border/60 bg-card shadow-2xl overflow-hidden animate-in">
                                 <div className="border-b border-border/50 px-4 py-3">
                                     <p className="text-sm font-semibold text-foreground">{user.name}</p>
                                     <p className="text-xs text-muted-foreground">{user.email}</p>
                                 </div>
                                 <div className="p-1.5">
-                                    <Link to="/home" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted">
-                                        <svg className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
+                                    <Link to="/home" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted">
+                                        <svg className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                                        </svg>
                                         Home
                                     </Link>
-                                    <Link to="/projects" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted">
-                                        <svg className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
+                                    <Link to="/projects" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted">
+                                        <svg className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                                        </svg>
                                         Projects
                                     </Link>
                                     <div className="my-1 border-t border-border/50" />
-                                    <Link to="/signin" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-destructive transition-colors hover:bg-destructive/10">
-                                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+                                    <button
+                                        onClick={() => {
+                                            localStorage.removeItem("token");
+                                            localStorage.removeItem("user");
+                                            window.location.href = "/signin";
+                                        }}
+                                        className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-destructive transition-colors hover:bg-destructive/10"
+                                    >
+                                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                                        </svg>
                                         Sign Out
-                                    </Link>
+                                    </button>
                                 </div>
                             </div>
                         )}
@@ -97,8 +78,8 @@ function AppHeader() {
     );
 }
 
-// ─── Section Card Wrapper ─────────────────────────────────────────────────────
 
+// ─── Section Card Wrapper ─────────────────────────────────────────────────────
 function SectionCard({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
     return (
         <div className="card-shine rounded-2xl border border-border/60 bg-card shadow-md">
@@ -114,7 +95,6 @@ function SectionCard({ title, icon, children }: { title: string; icon: React.Rea
 }
 
 // ─── Field Row ────────────────────────────────────────────────────────────────
-
 function Field({
     label, value, type = "text", placeholder, onChange, readOnly = false,
 }: {
@@ -139,31 +119,22 @@ function Field({
     );
 }
 
-// ─── Toggle Switch ────────────────────────────────────────────────────────────
-
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-    return (
-        <button
-            type="button"
-            onClick={() => onChange(!checked)}
-            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${checked ? "bg-primary" : "bg-muted"}`}
-        >
-            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${checked ? "translate-x-6" : "translate-x-1"}`} />
-        </button>
-    );
-}
-
 // ─── Toast-like success banner ────────────────────────────────────────────────
-
-function SaveBanner({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+function SaveBanner({ message, isError, onDismiss }: { message: string; isError?: boolean; onDismiss: () => void }) {
     return (
         <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2">
-            <div className="flex items-center gap-3 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-5 py-3 shadow-2xl backdrop-blur-sm">
-                <svg className="h-5 w-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-                <span className="text-sm font-medium text-emerald-400">{message}</span>
-                <button onClick={onDismiss} className="ml-2 text-emerald-400/60 hover:text-emerald-400">×</button>
+            <div className={`flex items-center gap-3 rounded-xl border px-5 py-3 shadow-2xl backdrop-blur-sm ${isError ? 'border-destructive/30 bg-destructive/10' : 'border-emerald-400/30 bg-emerald-400/10'}`}>
+                {isError ? (
+                    <svg className="h-5 w-5 text-destructive" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                ) : (
+                    <svg className="h-5 w-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                    </svg>
+                )}
+                <span className={`text-sm font-medium ${isError ? 'text-destructive' : 'text-emerald-400'}`}>{message}</span>
+                <button onClick={onDismiss} className={`ml-2 hover:brightness-150 ${isError ? 'text-destructive/60' : 'text-emerald-400/60'}`}>×</button>
             </div>
         </div>
     );
@@ -172,15 +143,25 @@ function SaveBanner({ message, onDismiss }: { message: string; onDismiss: () => 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 const ProfilePage = () => {
-    // Personal Info
-    const [name, setName] = useState(INITIAL_USER.name);
-    const [phone, setPhone] = useState(INITIAL_USER.phone);
-    const [role, setRole] = useState(INITIAL_USER.role);
-    const [bio, setBio] = useState(INITIAL_USER.bio);
-    const [location, setLocation] = useState(INITIAL_USER.location);
-    const [timezone, setTimezone] = useState(INITIAL_USER.timezone);
+    const navigate = useNavigate();
+    const token = localStorage.getItem("token");
+    const storedUser = localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")!) : null;
 
-    // Password
+    // Loading State
+    const [isLoading, setIsLoading] = useState(true);
+
+    // Personal Info State
+    const [name, setName] = useState("");
+    const [email, setEmail] = useState("");
+    const [phone, setPhone] = useState("");
+    const [bio, setBio] = useState("");
+    const [location, setLocation] = useState("");
+    const [joinedDate, setJoinedDate] = useState("Unknown");
+
+    // Stats State
+    const [stats, setStats] = useState({ projects: 0, dataPoints: 0 });
+
+    // Password State
     const [currentPw, setCurrentPw] = useState("");
     const [newPw, setNewPw] = useState("");
     const [confirmPw, setConfirmPw] = useState("");
@@ -189,38 +170,147 @@ const ProfilePage = () => {
     const [showConfirm, setShowConfirm] = useState(false);
     const [pwError, setPwError] = useState("");
 
-    // Notifications
-    const [notifEmail, setNotifEmail] = useState(true);
-    const [notifSms, setNotifSms] = useState(false);
-    const [notifAlerts, setNotifAlerts] = useState(true);
-    const [notifDigest, setNotifDigest] = useState(true);
-
-    // Privacy
-    const [twoFactor, setTwoFactor] = useState(false);
-    const [sessionAlerts, setSessionAlerts] = useState(true);
-
     // UI state
-    const [banner, setBanner] = useState<string | null>(null);
-    const [tab, setTab] = useState<"profile" | "security" | "notifications" | "privacy">("profile");
+    const [banner, setBanner] = useState<{ msg: string, isError: boolean } | null>(null);
+    const [tab, setTab] = useState<"profile" | "security" | "danger">("profile");
 
-    const showBanner = (msg: string) => {
-        setBanner(msg);
+    const showBanner = (msg: string, isError = false) => {
+        setBanner({ msg, isError });
         setTimeout(() => setBanner(null), 3000);
     };
 
-    const handleSaveProfile = (e: React.FormEvent) => {
+    // Initial Data Fetch
+    useEffect(() => {
+        if (!token || !storedUser?.uuid) {
+            navigate("/signin");
+            return;
+        }
+
+        const fetchUser = async () => {
+            try {
+                // Fetch User Info
+                const userRes = await fetch(`${import.meta.env.VITE_API_URL}/users/${storedUser.uuid}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!userRes.ok) throw new Error("Failed to load user data");
+
+                const data = await userRes.json();
+
+                setName(data.name || "");
+                setEmail(data.email || "");
+                setPhone(data.phone_num || "");
+                setBio(data.bio || "");
+                setLocation(data.location || "");
+
+                if (data.created_at) {
+                    const date = new Date(data.created_at);
+                    setJoinedDate(date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }));
+                }
+
+                // Fetch Stats
+                try {
+                    const projRes = await fetch(`${import.meta.env.VITE_API_URL}/projects/user/${storedUser.uuid}`, {
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    if (projRes.ok) {
+                        const projectsList = await projRes.json();
+                        const dpCount = projectsList.reduce((sum: number, p: any) => sum + (p.datapoints_count || 0), 0);
+                        setStats({ projects: projectsList.length, dataPoints: dpCount });
+                    }
+                } catch (e) {
+                    console.error("Could not load stats", e);
+                }
+
+            } catch (err) {
+                console.error(err);
+                showBanner("Failed to load profile data", true);
+            } finally {
+                setIsLoading(false);
+            }
+        };
+
+        fetchUser();
+    }, [navigate, token, storedUser?.uuid]);
+
+    const handleSaveProfile = async (e: React.FormEvent) => {
         e.preventDefault();
-        showBanner("Profile updated successfully!");
+        try {
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/users/${storedUser.uuid}`, {
+                method: "PUT",
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    name, phone_num: phone, bio, location
+                })
+            });
+
+            if (!res.ok) throw new Error("Update failed");
+
+            const updatedData = await res.json();
+            localStorage.setItem("user", JSON.stringify({ ...storedUser, name: updatedData.name }));
+            showBanner("Profile updated successfully!");
+        } catch (err) {
+            console.error(err);
+            showBanner("Failed to update profile", true);
+        }
     };
 
-    const handleChangePassword = (e: React.FormEvent) => {
+    const handleChangePassword = async (e: React.FormEvent) => {
         e.preventDefault();
         setPwError("");
-        if (newPw.length < 8) { setPwError("Password must be at least 8 characters."); return; }
+        if (newPw.length < 6) { setPwError("Password must be at least 6 characters."); return; }
         if (newPw !== confirmPw) { setPwError("Passwords do not match."); return; }
         if (!currentPw) { setPwError("Please enter your current password."); return; }
-        setCurrentPw(""); setNewPw(""); setConfirmPw("");
-        showBanner("Password changed successfully!");
+
+        try {
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/auth/change-password`, {
+                method: "PUT",
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    current_password: currentPw,
+                    new_password: newPw
+                })
+            });
+
+            if (!res.ok) {
+                const data = await res.json();
+                throw new Error(data.detail || "Failed to change password");
+            }
+
+            setCurrentPw(""); setNewPw(""); setConfirmPw("");
+            showBanner("Password changed successfully!");
+        } catch (err: any) {
+            console.error(err);
+            setPwError(err.message || "Failed to change password");
+        }
+    };
+
+    const handleDeleteAccount = async () => {
+        if (!confirm("Are you absolutely sure you want to delete your account? This action cannot be undone and will destroy all your projects.")) {
+            return;
+        }
+
+        try {
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/users/${storedUser.uuid}`, {
+                method: "DELETE",
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+
+            if (!res.ok) throw new Error("Delete failed");
+
+            localStorage.removeItem("token");
+            localStorage.removeItem("user");
+            navigate("/signin");
+        } catch (err) {
+            console.error(err);
+            showBanner("Failed to delete account", true);
+        }
     };
 
     // Avatar colour derived from name
@@ -229,18 +319,29 @@ const ProfilePage = () => {
         "from-violet-500 to-purple-600",
         "from-emerald-500 to-teal-600",
     ];
-    const colorIdx = INITIAL_USER.name.charCodeAt(0) % avatarColors.length;
+    const colorIdx = (name || storedUser?.name || "U").charCodeAt(0) % avatarColors.length;
 
     const TABS = [
         { id: "profile", label: "Profile", icon: "👤" },
         { id: "security", label: "Security", icon: "🔒" },
-        { id: "notifications", label: "Notifications", icon: "🔔" },
-        { id: "privacy", label: "Privacy", icon: "🛡️" },
+        { id: "danger", label: "Danger Zone", icon: "⚠️" },
     ] as const;
+
+    if (isLoading) {
+        return (
+            <div className="min-h-screen bg-background flex items-center justify-center text-foreground">
+                <p>Loading Profile...</p>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen bg-background">
-            <AppHeader />
+            <ProfileHeader user={{
+                name: name || storedUser?.name || "User",
+                email: email || storedUser?.email || "No email",
+                avatarInitials: (name || storedUser?.name || "U").substring(0, 2).toUpperCase()
+            }} />
 
             {/* Background effects */}
             <div className="pointer-events-none fixed inset-0" style={{ background: "var(--gradient-glow)" }} />
@@ -266,44 +367,32 @@ const ProfilePage = () => {
                         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between -mt-10">
                             {/* Left: avatar + info */}
                             <div className="flex items-end gap-4">
-                                {/* Avatar with camera badge */}
+                                {/* Avatar */}
                                 <div className="relative shrink-0">
                                     <div className={`flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br ${avatarColors[colorIdx]} text-2xl font-bold text-white shadow-xl ring-4 ring-card`}>
-                                        {INITIAL_USER.avatarInitials}
+                                        {(name || storedUser?.name || "U").substring(0, 2).toUpperCase()}
                                     </div>
-                                    <button
-                                        className="absolute -bottom-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-border/60 bg-card text-muted-foreground shadow transition-colors hover:bg-muted hover:text-foreground"
-                                        title="Change avatar"
-                                    >
-                                        <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                                        </svg>
-                                    </button>
                                 </div>
 
                                 {/* Name & meta — sits beside avatar, aligned to bottom */}
                                 <div className="pb-0.5">
-                                    <h1 className="text-2xl font-bold text-foreground leading-tight">{name}</h1>
-                                    <p className="mt-0.5 text-sm text-muted-foreground">{INITIAL_USER.email}</p>
+                                    <h1 className="text-2xl font-bold text-foreground leading-tight">{name || storedUser?.name || "Unknown"}</h1>
+                                    <p className="mt-0.5 text-sm text-muted-foreground">{email || storedUser?.email || "unknown@email.com"}</p>
                                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                                        <span className="rounded-full border border-primary/30 bg-primary/10 px-3 py-0.5 text-xs font-medium text-primary">{role}</span>
-                                        <span className="text-xs text-muted-foreground">📍 {location}</span>
-                                        <span className="hidden text-xs text-muted-foreground sm:inline">· Member since {INITIAL_USER.joinedDate}</span>
+                                        <span className="text-xs text-muted-foreground">📍 {location || "Enter Location"}</span>
+                                        <span className="text-xs text-muted-foreground">📝 {bio || "Enter Bio"}</span>
+                                        <span className="hidden text-xs text-muted-foreground sm:inline">· Member since {joinedDate}</span>
                                     </div>
                                 </div>
-                            </div>
-
-                            {/* Right: last login */}
-                            <div className="text-left text-xs text-muted-foreground sm:text-right pb-0.5">
-                                <p>Last login</p>
-                                <p className="font-medium text-foreground">{INITIAL_USER.lastLogin}</p>
                             </div>
                         </div>
 
                         {/* Account stats */}
-                        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                            {ACCOUNT_STATS.map((s) => (
+                        <div className="mt-6 grid grid-cols-2 gap-3 max-w-sm">
+                            {[
+                                { label: "Projects", value: stats.projects },
+                                { label: "Data Points", value: stats.dataPoints > 1000 ? `${(stats.dataPoints / 1000).toFixed(1)}k` : stats.dataPoints },
+                            ].map((s) => (
                                 <div key={s.label} className="rounded-xl bg-background/50 border border-border/40 px-4 py-3 text-center">
                                     <p className="text-xl font-bold text-primary">{s.value}</p>
                                     <p className="text-xs text-muted-foreground">{s.label}</p>
@@ -318,7 +407,7 @@ const ProfilePage = () => {
                     {TABS.map((t) => (
                         <button
                             key={t.id}
-                            onClick={() => setTab(t.id)}
+                            onClick={() => setTab(t.id as any)}
                             className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-all ${tab === t.id
                                 ? "bg-primary text-primary-foreground shadow-sm"
                                 : "text-muted-foreground hover:text-foreground"
@@ -340,32 +429,9 @@ const ProfilePage = () => {
                         }>
                             <div className="grid gap-5 sm:grid-cols-2">
                                 <Field label="Full Name" value={name} onChange={setName} placeholder="Your full name" />
-                                <Field label="Email" value={INITIAL_USER.email} readOnly placeholder="your@email.com" />
+                                <Field label="Email" value={email} readOnly placeholder="your@email.com" />
                                 <Field label="Phone Number" value={phone} onChange={setPhone} placeholder="+1 (555) 000-0000" />
-                                <Field label="Role / Title" value={role} onChange={setRole} placeholder="e.g. IoT Engineer" />
                                 <Field label="Location" value={location} onChange={setLocation} placeholder="City, Country" />
-                                <div>
-                                    <label className="mb-1.5 block text-sm font-medium text-foreground">Timezone</label>
-                                    <select
-                                        value={timezone}
-                                        onChange={(e) => setTimezone(e.target.value)}
-                                        className="w-full rounded-xl border border-input bg-background/60 px-4 py-2.5 text-sm text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                                    >
-                                        {[
-                                            "America/Los_Angeles",
-                                            "America/Chicago",
-                                            "America/New_York",
-                                            "Europe/London",
-                                            "Europe/Berlin",
-                                            "Asia/Dubai",
-                                            "Asia/Kolkata",
-                                            "Asia/Singapore",
-                                            "Australia/Sydney",
-                                        ].map((tz) => (
-                                            <option key={tz} value={tz}>{tz.replace("_", " ")}</option>
-                                        ))}
-                                    </select>
-                                </div>
                             </div>
 
                             {/* Bio */}
@@ -464,35 +530,6 @@ const ProfilePage = () => {
                             </div>
                         </SectionCard>
 
-                        {/* Active sessions — read-only info panel */}
-                        <SectionCard title="Active Sessions" icon={
-                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                            </svg>
-                        }>
-                            <div className="space-y-3">
-                                {[
-                                    { device: "Chrome on macOS", location: "San Francisco, CA", time: "Now", current: true },
-                                    { device: "Safari on iPhone", location: "San Francisco, CA", time: "2 hours ago", current: false },
-                                    { device: "VS Code Remote", location: "San Francisco, CA", time: "Yesterday", current: false },
-                                ].map((session, i) => (
-                                    <div key={i} className="flex items-center justify-between rounded-xl border border-border/40 bg-background/40 px-4 py-3">
-                                        <div className="flex items-center gap-3">
-                                            <div className={`h-2 w-2 rounded-full ${session.current ? "bg-emerald-400" : "bg-muted-foreground"}`} />
-                                            <div>
-                                                <p className="text-sm font-medium text-foreground">{session.device}</p>
-                                                <p className="text-xs text-muted-foreground">{session.location} · {session.time}</p>
-                                            </div>
-                                        </div>
-                                        {session.current
-                                            ? <span className="rounded-full bg-emerald-400/10 px-2.5 py-0.5 text-xs font-medium text-emerald-400 border border-emerald-400/20">Current</span>
-                                            : <button className="text-xs text-destructive hover:underline">Revoke</button>
-                                        }
-                                    </div>
-                                ))}
-                            </div>
-                        </SectionCard>
-
                         <div className="flex justify-end">
                             <button type="submit" className="rounded-xl bg-primary px-7 py-2.5 text-sm font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary">
                                 Update Password
@@ -501,104 +538,32 @@ const ProfilePage = () => {
                     </form>
                 )}
 
-                {/* ── Tab: Notifications ────────────── */}
-                {tab === "notifications" && (
+                {/* ── Tab: Danger Zone ──────────────── */}
+                {tab === "danger" && (
                     <div className="space-y-6">
-                        <SectionCard title="Notification Channels" icon={
-                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                            </svg>
-                        }>
-                            <div className="space-y-4">
-                                {[
-                                    { label: "Email Notifications", desc: "Receive alerts and updates via email", value: notifEmail, setter: setNotifEmail },
-                                    { label: "SMS Notifications", desc: "Send alerts to your phone number", value: notifSms, setter: setNotifSms },
-                                    { label: "Device Alert Emails", desc: "Get notified when a device goes offline or issues occur", value: notifAlerts, setter: setNotifAlerts },
-                                    { label: "Weekly Digest", desc: "A summary of your platform activity every Monday", value: notifDigest, setter: setNotifDigest },
-                                ].map((item) => (
-                                    <div key={item.label} className="flex items-center justify-between rounded-xl border border-border/40 bg-background/40 px-4 py-3.5">
-                                        <div>
-                                            <p className="text-sm font-medium text-foreground">{item.label}</p>
-                                            <p className="text-xs text-muted-foreground">{item.desc}</p>
-                                        </div>
-                                        <Toggle checked={item.value} onChange={item.setter} />
-                                    </div>
-                                ))}
-                            </div>
-                        </SectionCard>
-
-                        <div className="flex justify-end">
-                            <button onClick={() => showBanner("Notification preferences saved!")} className="rounded-xl bg-primary px-7 py-2.5 text-sm font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary">
-                                Save Preferences
-                            </button>
-                        </div>
-                    </div>
-                )}
-
-                {/* ── Tab: Privacy ──────────────────── */}
-                {tab === "privacy" && (
-                    <div className="space-y-6">
-                        <SectionCard title="Security & Privacy" icon={
-                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                            </svg>
-                        }>
-                            <div className="space-y-4">
-                                {[
-                                    { label: "Two-Factor Authentication", desc: "Add an extra layer of security to your account", value: twoFactor, setter: setTwoFactor, tag: !twoFactor ? "Recommended" : undefined },
-                                    { label: "Login Alerts", desc: "Be notified of new logins from unrecognised devices", value: sessionAlerts, setter: setSessionAlerts },
-                                ].map((item) => (
-                                    <div key={item.label} className="flex items-center justify-between rounded-xl border border-border/40 bg-background/40 px-4 py-3.5">
-                                        <div>
-                                            <div className="flex items-center gap-2">
-                                                <p className="text-sm font-medium text-foreground">{item.label}</p>
-                                                {item.tag && (
-                                                    <span className="rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium text-amber-400 border border-amber-400/20">{item.tag}</span>
-                                                )}
-                                            </div>
-                                            <p className="text-xs text-muted-foreground">{item.desc}</p>
-                                        </div>
-                                        <Toggle checked={item.value} onChange={item.setter} />
-                                    </div>
-                                ))}
-                            </div>
-                        </SectionCard>
-
-                        {/* Danger zone */}
                         <SectionCard title="Danger Zone" icon={
                             <svg className="h-4 w-4 text-destructive" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                             </svg>
                         }>
                             <div className="space-y-3">
-                                {[
-                                    { label: "Export My Data", desc: "Download all your project data, device logs, and account info.", action: "Export", style: "border-border hover:bg-muted text-foreground" },
-                                    { label: "Delete Account", desc: "Permanently delete your account and all associated data. This cannot be undone.", action: "Delete Account", style: "border-destructive/40 hover:bg-destructive/10 text-destructive" },
-                                ].map((item) => (
-                                    <div key={item.label} className="flex flex-col gap-3 rounded-xl border border-border/40 bg-background/40 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-                                        <div>
-                                            <p className="text-sm font-medium text-foreground">{item.label}</p>
-                                            <p className="text-xs text-muted-foreground">{item.desc}</p>
-                                        </div>
-                                        <button className={`shrink-0 rounded-xl border px-4 py-2 text-xs font-semibold transition-all ${item.style}`}>
-                                            {item.action}
-                                        </button>
+                                <div className="flex flex-col gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                                    <div>
+                                        <p className="text-sm font-medium text-foreground">Delete Account</p>
+                                        <p className="text-xs text-muted-foreground">Permanently delete your account and all associated data. This cannot be undone.</p>
                                     </div>
-                                ))}
+                                    <button onClick={handleDeleteAccount} className={`shrink-0 rounded-xl border px-4 py-2 text-xs font-semibold transition-all border-destructive/40 hover:bg-destructive/10 text-destructive`}>
+                                        Delete Account
+                                    </button>
+                                </div>
                             </div>
                         </SectionCard>
-
-                        <div className="flex justify-end">
-                            <button onClick={() => showBanner("Privacy settings saved!")} className="rounded-xl bg-primary px-7 py-2.5 text-sm font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary">
-                                Save Settings
-                            </button>
-                        </div>
                     </div>
                 )}
             </div>
 
             {/* ── Success Banner ────────────────────── */}
-            {banner && <SaveBanner message={banner} onDismiss={() => setBanner(null)} />}
+            {banner && <SaveBanner message={banner.msg} isError={banner.isError} onDismiss={() => setBanner(null)} />}
         </div>
     );
 };
