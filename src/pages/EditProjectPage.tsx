@@ -242,7 +242,7 @@ export default function EditProjectPage() {
             const formData = new FormData();
             formData.append("file", file);
 
-            const res = await fetch(`http://localhost:8000/projects/${project.uuid}/csv`, {
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/projects/${project.uuid}/csv`, {
                 method: "PATCH",
                 headers: { "Authorization": `Bearer ${token}` },
                 body: formData
@@ -298,7 +298,7 @@ export default function EditProjectPage() {
             if (!id) return;
             try {
                 const token = localStorage.getItem("token");
-                const res = await fetch(`http://localhost:8000/projects/${id}`, {
+                const res = await fetch(`${import.meta.env.VITE_API_URL}/projects/${id}`, {
                     headers: { "Authorization": `Bearer ${token}` }
                 });
                 if (!res.ok) throw new Error("Failed to fetch project");
@@ -328,7 +328,7 @@ export default function EditProjectPage() {
                 // Fetch and parse CSV securely using Signed URL endpoint
                 if (proj.csv_link) {
                     try {
-                        const dlRes = await fetch(`http://localhost:8000/projects/${proj.uuid}/download_url`, {
+                        const dlRes = await fetch(`${import.meta.env.VITE_API_URL}/projects/${proj.uuid}/download_url`, {
                             headers: { "Authorization": `Bearer ${token}` }
                         });
                         if (dlRes.ok) {
@@ -605,7 +605,7 @@ export default function EditProjectPage() {
                 prompt: genPrompt || project.prompt,
             };
 
-            const res = await fetch("http://localhost:8000/modify", {
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/modify`, {
                 method: "POST",
                 headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
                 body: JSON.stringify(body)

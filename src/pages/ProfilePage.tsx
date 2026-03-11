@@ -189,7 +189,7 @@ const ProfilePage = () => {
         const fetchUser = async () => {
             try {
                 // Fetch User Info
-                const userRes = await fetch(`http://localhost:8000/users/${storedUser.uuid}`, {
+                const userRes = await fetch(`${import.meta.env.VITE_API_URL}/users/${storedUser.uuid}`, {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
 
@@ -210,7 +210,7 @@ const ProfilePage = () => {
 
                 // Fetch Stats
                 try {
-                    const projRes = await fetch(`http://localhost:8000/projects/user/${storedUser.uuid}`, {
+                    const projRes = await fetch(`${import.meta.env.VITE_API_URL}/projects/user/${storedUser.uuid}`, {
                         headers: { 'Authorization': `Bearer ${token}` }
                     });
                     if (projRes.ok) {
@@ -236,7 +236,7 @@ const ProfilePage = () => {
     const handleSaveProfile = async (e: React.FormEvent) => {
         e.preventDefault();
         try {
-            const res = await fetch(`http://localhost:8000/users/${storedUser.uuid}`, {
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/users/${storedUser.uuid}`, {
                 method: "PUT",
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -266,7 +266,7 @@ const ProfilePage = () => {
         if (!currentPw) { setPwError("Please enter your current password."); return; }
 
         try {
-            const res = await fetch(`http://localhost:8000/auth/change-password`, {
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/auth/change-password`, {
                 method: "PUT",
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -297,7 +297,7 @@ const ProfilePage = () => {
         }
 
         try {
-            const res = await fetch(`http://localhost:8000/users/${storedUser.uuid}`, {
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/users/${storedUser.uuid}`, {
                 method: "DELETE",
                 headers: { 'Authorization': `Bearer ${token}` }
             });

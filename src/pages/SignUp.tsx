@@ -105,7 +105,7 @@ const SignUp = () => {
 
         try {
             setIsLoading(true);
-            const response = await fetch("http://localhost:8000/auth/request-otp", {
+            const response = await fetch(`${import.meta.env.VITE_API_URL}/auth/request-otp`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email }),
@@ -137,7 +137,7 @@ const SignUp = () => {
 
         try {
             setIsLoading(true);
-            const response = await fetch("http://localhost:8000/auth/verify-otp", {
+            const response = await fetch(`${import.meta.env.VITE_API_URL}/auth/verify-otp`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email, otp: verificationCode }),
@@ -191,7 +191,7 @@ const SignUp = () => {
 
         try {
             setIsLoading(true);
-            const response = await fetch("http://localhost:8000/auth/signup", {
+            const response = await fetch(`${import.meta.env.VITE_API_URL}/auth/signup`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({

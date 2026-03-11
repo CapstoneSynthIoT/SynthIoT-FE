@@ -428,7 +428,7 @@ const ProjectsPage = () => {
 
     const fetchProjects = async (token: string, userId: string) => {
         try {
-            const res = await fetch(`http://localhost:8000/projects/user/${userId}`, {
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/projects/user/${userId}`, {
                 headers: { "Authorization": `Bearer ${token}` }
             });
             if (res.ok) {
@@ -525,7 +525,7 @@ const ProjectsPage = () => {
 
         try {
             // 1. Generate Data
-            const generateRes = await fetch("http://localhost:8000/generate", {
+            const generateRes = await fetch(`${import.meta.env.VITE_API_URL}/generate`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -542,7 +542,7 @@ const ProjectsPage = () => {
             datapointsCount = generateData.rows;
 
             // 2. Create Project
-            const res = await fetch("http://localhost:8000/projects/", {
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/projects/`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -576,7 +576,7 @@ const ProjectsPage = () => {
         if (!user || !editProject) return;
         const token = localStorage.getItem("token");
         try {
-            const res = await fetch(`http://localhost:8000/projects/${editProject.id}`, {
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/projects/${editProject.id}`, {
                 method: "PATCH",
                 headers: {
                     "Content-Type": "application/json",
@@ -602,7 +602,7 @@ const ProjectsPage = () => {
         if (!user || !deleteTarget) return;
         const token = localStorage.getItem("token");
         try {
-            const res = await fetch(`http://localhost:8000/projects/${deleteTarget.id}`, {
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/projects/${deleteTarget.id}`, {
                 method: "DELETE",
                 headers: {
                     "Authorization": `Bearer ${token}`

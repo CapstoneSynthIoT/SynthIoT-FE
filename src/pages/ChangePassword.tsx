@@ -14,27 +14,72 @@ const ChangePassword = () => {
     const [confirmPassword, setConfirmPassword] = useState("");
     const [showNewPassword, setShowNewPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [verificationToken, setVerificationToken] = useState("");
+    const [isLoading, setIsLoading] = useState(false);
 
-    const handleSendCode = (e: React.FormEvent) => {
+    const handleSendCode = async (e: React.FormEvent) => {
         e.preventDefault();
-        // TODO: Send verification code to email
-        toast({
-            title: "Verification code sent!",
-            description: "Please check your email for the verification code.",
-        });
-        setStep(2);
+        try {
+            setIsLoading(true);
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/auth/request-otp`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email }),
+            });
+
+            if (!res.ok) {
+                const data = await res.json();
+                throw new Error(data.detail || "Failed to send code");
+            }
+
+            toast({
+                title: "Verification code sent!",
+                description: "Please check your email for the verification code.",
+            });
+            setStep(2);
+        } catch (error: any) {
+            toast({
+                title: "Error",
+                description: error.message,
+                variant: "destructive",
+            });
+        } finally {
+            setIsLoading(false);
+        }
     };
 
-    const handleVerifyCode = (e: React.FormEvent) => {
+    const handleVerifyCode = async (e: React.FormEvent) => {
         e.preventDefault();
-        // TODO: Verify code
-        setStep(3);
+        try {
+            setIsLoading(true);
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/auth/verify-otp`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email, otp: verificationCode }),
+            });
+
+            if (!res.ok) {
+                const data = await res.json();
+                throw new Error(data.detail || "Invalid or expired code");
+            }
+
+            const data = await res.json();
+            setVerificationToken(data.verification_token);
+            setStep(3);
+        } catch (error: any) {
+            toast({
+                title: "Verification Failed",
+                description: error.message,
+                variant: "destructive",
+            });
+        } finally {
+            setIsLoading(false);
+        }
     };
 
-    const handleChangePassword = (e: React.FormEvent) => {
+    const handleChangePassword = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        // Validate passwords match
         if (newPassword !== confirmPassword) {
             toast({
                 title: "Passwords don't match",
@@ -44,17 +89,37 @@ const ChangePassword = () => {
             return;
         }
 
-        // TODO: Change password API call
-        console.log("Password changed", { email, newPassword });
+        try {
+            setIsLoading(true);
+            const res = await fetch(`${import.meta.env.VITE_API_URL}/auth/reset-password`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    email,
+                    new_password: newPassword,
+                    verification_token: verificationToken,
+                }),
+            });
 
-        // Show success toast
-        toast({
-            title: "Password changed successfully!",
-            description: "You can now sign in with your new password.",
-        });
+            if (!res.ok) {
+                const data = await res.json();
+                throw new Error(data.detail || "Failed to reset password");
+            }
 
-        // Navigate to sign-in page
-        navigate("/signin");
+            toast({
+                title: "Password changed successfully!",
+                description: "You can now sign in with your new password.",
+            });
+            navigate("/signin");
+        } catch (error: any) {
+            toast({
+                title: "Error",
+                description: error.message,
+                variant: "destructive",
+            });
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     return (
@@ -115,9 +180,10 @@ const ChangePassword = () => {
 
                                 <button
                                     type="submit"
-                                    className="w-full rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary"
+                                    disabled={isLoading}
+                                    className="w-full rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary disabled:opacity-50"
                                 >
-                                    Send Verification Code
+                                    {isLoading ? "Sending..." : "Send Verification Code"}
                                 </button>
                             </form>
                         )}
@@ -161,9 +227,10 @@ const ChangePassword = () => {
                                     </button>
                                     <button
                                         type="submit"
-                                        className="flex-1 rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary"
+                                        disabled={isLoading}
+                                        className="flex-1 rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary disabled:opacity-50"
                                     >
-                                        Verify
+                                        {isLoading ? "Verifying..." : "Verify"}
                                     </button>
                                 </div>
                             </form>
@@ -248,9 +315,10 @@ const ChangePassword = () => {
                                     </button>
                                     <button
                                         type="submit"
-                                        className="flex-1 rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary"
+                                        disabled={isLoading}
+                                        className="flex-1 rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground transition-all hover:brightness-110 glow-primary disabled:opacity-50"
                                     >
-                                        Change Password
+                                        {isLoading ? "Updating..." : "Change Password"}
                                     </button>
                                 </div>
                             </form>

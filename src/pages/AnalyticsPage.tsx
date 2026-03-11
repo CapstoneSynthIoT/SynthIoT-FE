@@ -69,7 +69,7 @@ export default function AnalyticsPage() {
             setIsLoading(true);
             try {
                 const token = localStorage.getItem("token");
-                const res = await fetch(`http://localhost:8000/projects/${id}`, {
+                const res = await fetch(`${import.meta.env.VITE_API_URL}/projects/${id}`, {
                     headers: { "Authorization": `Bearer ${token}` }
                 });
                 if (!res.ok) throw new Error("Failed to fetch project");
@@ -77,7 +77,7 @@ export default function AnalyticsPage() {
                 setProject(pData);
 
                 if (pData.csv_link) {
-                    const dlRes = await fetch(`http://localhost:8000/projects/${id}/download_url`, {
+                    const dlRes = await fetch(`${import.meta.env.VITE_API_URL}/projects/${id}/download_url`, {
                         headers: { "Authorization": `Bearer ${token}` }
                     });
                     if (dlRes.ok) {

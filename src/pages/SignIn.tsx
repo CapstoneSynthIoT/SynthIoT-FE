@@ -19,7 +19,7 @@ const SignIn = () => {
             setIsLoading(true);
 
             // 1. Authenticate and get token
-            const loginResponse = await fetch("http://localhost:8000/auth/signin", {
+            const loginResponse = await fetch(`${import.meta.env.VITE_API_URL}/auth/signin`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email, password }),
@@ -37,7 +37,7 @@ const SignIn = () => {
             localStorage.setItem("token", accessToken);
 
             // 2. Fetch complete user profile
-            const userResponse = await fetch("http://localhost:8000/auth/me", {
+            const userResponse = await fetch(`${import.meta.env.VITE_API_URL}/auth/me`, {
                 method: "GET",
                 headers: {
                     "Authorization": `Bearer ${accessToken}`,

@@ -30,7 +30,7 @@ const router = createBrowserRouter([
   { path: "/", element: <Index /> },
   { path: "/signin", element: <SignIn /> },
   { path: "/signup", element: <SignUp /> },
-  { path: "/change-password", element: <ProtectedRoute><ChangePassword /></ProtectedRoute> },
+  { path: "/change-password", element: <ChangePassword /> },
   { path: "/home", element: <ProtectedRoute><HomePage /></ProtectedRoute> },
   { path: "/projects", element: <ProtectedRoute><ProjectsPage /></ProtectedRoute> },
   { path: "/profile", element: <ProtectedRoute><ProfilePage /></ProtectedRoute> },

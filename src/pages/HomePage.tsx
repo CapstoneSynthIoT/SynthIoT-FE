@@ -194,7 +194,7 @@ const HomePage = () => {
 
             try {
                 // 1. Fetch User
-                const userResponse = await fetch("http://localhost:8000/auth/me", {
+                const userResponse = await fetch(`${import.meta.env.VITE_API_URL}/auth/me`, {
                     method: "GET",
                     headers: {
                         "Authorization": `Bearer ${token}`
@@ -222,7 +222,7 @@ const HomePage = () => {
 
                 // 2. Fetch Projects for this user
                 const userId = userData.uuid;
-                const projectsResponse = await fetch(`http://localhost:8000/projects/user/${userId}`, {
+                const projectsResponse = await fetch(`${import.meta.env.VITE_API_URL}/projects/user/${userId}`, {
                     method: "GET",
                     headers: {
                         "Authorization": `Bearer ${token}`
